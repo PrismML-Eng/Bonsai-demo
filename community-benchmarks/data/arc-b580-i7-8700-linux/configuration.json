@@ -1,0 +1,62 @@
+{
+  "measurement_dates_utc": [
+    "2026-12-02",
+    "2026-12-03"
+  ],
+  "cpu": "Intel Core i7-8700, 6 cores / 12 threads, base 3.20 GHz, max advertised 4.60 GHz, AVX2; 6 benchmark threads",
+  "ram_usable_bytes": 32505229312,
+  "swap_bytes": 17179860992,
+  "gpu": "Intel Arc B580 12 GB, Battlemage G21, PCI ID8086:e20b, ASRock subsystem1849:6021",
+  "host_facing_pcie": "Gen3 x8; internal bridge/endpoint reporting Gen1 x1 is not the host link",
+  "os": "Ubuntu26.04.1 LTS x86_64",
+  "kernel": "7.0.0-44-generic",
+  "gpu_kernel_driver": "xe",
+  "drivers": {
+    "intel-opencl-icd": "26.05.37020.3-1",
+    "libze-intel-gpu1": "26.05.37020.3-1",
+    "libze1": "1.28.2-2",
+    "mesa-vulkan-drivers": "26.0.8-1ubuntu0.3"
+  },
+  "compiler": "Intel oneAPI DPC++/C++2026.1.1 (2026.1.1.20260724)",
+  "libraries": {
+    "MKL": "2026.1",
+    "oneTBB": "2023.1",
+    "UMF": "1.1"
+  },
+  "runtime_commit": "41c86f7d6d0ab27c5d0529958d7ee7aa3091309f",
+  "runtime_release": "prism-b12220-41c86f7",
+  "release_assets": [
+    {
+      "name": "llama-prism-b12220-41c86f7-bin-ubuntu-vulkan-x64.tar.gz",
+      "browser_download_url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12220-41c86f7/llama-prism-b12220-41c86f7-bin-ubuntu-vulkan-x64.tar.gz",
+      "digest": "sha256:63c4f59cd1c6055f49e58488b1d89b5ac0a6f4d9a3cbfa17597d9e6c0a13714b"
+    },
+    {
+      "name": "llama-prism-b12220-41c86f7-bin-ubuntu-x64.tar.gz",
+      "browser_download_url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12220-41c86f7/llama-prism-b12220-41c86f7-bin-ubuntu-x64.tar.gz",
+      "digest": "sha256:daa1b6e0ddc169fed0dcccdde7499ef5e10f0533b76554d6e26e3bb2db5a7a9b"
+    }
+  ],
+  "sycl_build": {
+    "source_modified": false,
+    "CMAKE_BUILD_TYPE": "Release",
+    "CMAKE_CXX_COMPILER": "icpx",
+    "CMAKE_EXE_LINKER_FLAGS": "-fsycl",
+    "GGML_NATIVE": true,
+    "GGML_SYCL": true,
+    "GGML_SYCL_DNN": false,
+    "LLAMA_BUILD_UI": false,
+    "LLAMA_BUILD_TESTS": false,
+    "LLAMA_CURL": false
+  },
+  "tuning": "No power-limit or clock changes made by the experiment; existing sampled GPU clock bounds1200\u20132850MHz, no governor/RAM-speed inventory available",
+  "sanitization": "Private paths replaced with generic relative binary/model paths; private repository/host/service identifiers omitted. Native timing numbers, sample arrays and build/model fields are unchanged.",
+  "executable_hashes": {
+    "cpu-llama-bench": "0103ae8d64e6ea13953a45563b9ea0fee6a8cdb0aa8c4c3e93051b1462e8e8c8",
+    "cpu-llama-server": "0d6982a59b8dfa43c301e6d472dd1a8abd63ade7066e8e72fc636d00b5aec7d2",
+    "vulkan-llama-bench": "0103ae8d64e6ea13953a45563b9ea0fee6a8cdb0aa8c4c3e93051b1462e8e8c8",
+    "vulkan-llama-server": "0d6982a59b8dfa43c301e6d472dd1a8abd63ade7066e8e72fc636d00b5aec7d2",
+    "sycl-llama-bench": "9a325488314986bc168472036bd0bf26c38f3b8d6129b1ad0c152f240348edff",
+    "sycl-llama-server": "4fdb0120d6b434e0f7111636d3e89291685bddbb57b3ea5cac06413207b708d3"
+  }
+}

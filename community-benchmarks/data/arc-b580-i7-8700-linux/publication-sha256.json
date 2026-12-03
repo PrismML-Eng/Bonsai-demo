@@ -1,0 +1,182 @@
+{
+  "README.md": {
+    "bytes": 2359,
+    "sha256": "fa68ccf921fd968ad08217948686fc69a16fb91bc4b145da30a8a67ccc43937d"
+  },
+  "check_code.py": {
+    "bytes": 2675,
+    "sha256": "cba016eb59838ff0cf06bd9ede6fbaff4ac69b00f578d65e6268935291cbe416"
+  },
+  "configuration.json": {
+    "bytes": 2974,
+    "sha256": "13a1424442bf015bacb861e32ac1458915d145ed4bbbfa21f0974321e62b803a"
+  },
+  "context-trials.json": {
+    "bytes": 1059227,
+    "sha256": "9cee6b1e4460e991fef8ead28b05d2e9236f0e92fc984b7b99ccfddc8599f0b1"
+  },
+  "fixtures/inventory-ocr-degraded.png": {
+    "bytes": 97477,
+    "sha256": "14cb0bf8c039b971143e9c2273c4b2c1c71b5cdc48e3a963c9f165df71c228b0"
+  },
+  "fixtures/inventory-ocr.png": {
+    "bytes": 60703,
+    "sha256": "721b311c5bf9f416298487e9f6dbb89ea82afbba4107c6fd7484970cfd429210"
+  },
+  "fixtures/shapes-receipt.png": {
+    "bytes": 26736,
+    "sha256": "cc5c10491c867d6d8c929ceb5f2726cebd57a1fd72f87e938dc92fd0ddf67150"
+  },
+  "loading-trials.json": {
+    "bytes": 83802,
+    "sha256": "e600730c87af5cc592596f32e9c1515fff3e8d1ca3ab6216cb5279eba6bbe62b"
+  },
+  "manual-review.json": {
+    "bytes": 18259,
+    "sha256": "762af4b6369543447b78f4e51cba9b654d60c2a92372d3bc9e2c047e71cf6f71"
+  },
+  "models.json": {
+    "bytes": 3268,
+    "sha256": "ab39304fc7cfc5507d9202b216b948a1001e4de8328cc134b8a6067258df7151"
+  },
+  "native-pp512-tg128.json": {
+    "bytes": 150766,
+    "sha256": "83b5a5218ef032cd22707a3be10a356a3ec96fc1d7cf01bf650d6ded20d443fb"
+  },
+  "observations.md": {
+    "bytes": 15459,
+    "sha256": "fea14f2d0c20b3c3441ee8993d160efd8045a756157b2a793b045a1f5b51fc70"
+  },
+  "projectors.json": {
+    "bytes": 1677,
+    "sha256": "4c8038248370a4be64eb2325aecb3f235bdebc2f861f735dea2eecbe0430a83e"
+  },
+  "quality/profile-00.json": {
+    "bytes": 155291,
+    "sha256": "48ee49871556edc88332142089820bd0b5057ea2ecb4f18c52abdf1b4de6e177"
+  },
+  "quality/profile-01.json": {
+    "bytes": 57455,
+    "sha256": "845fae16041c87995a4cd0f81ced072f8f4400377059efdd76bab37c02773cdf"
+  },
+  "quality/profile-02.json": {
+    "bytes": 163210,
+    "sha256": "752e9658ae3f11276be7eb1f33384d85ff431b8ac194859dabe0318802c786d9"
+  },
+  "quality/profile-03.json": {
+    "bytes": 161331,
+    "sha256": "4f9b7b4a312bcba598971cee262bb4d5d9e508ca8653a39aec94010dc66df212"
+  },
+  "quality/profile-04.json": {
+    "bytes": 31928,
+    "sha256": "a8a87e491ca345e47a4734b38f3c7113e22c4e6d5edcb8456a7e9cdb0c04c4cd"
+  },
+  "quality/profile-05.json": {
+    "bytes": 160880,
+    "sha256": "146c7d23bb30b70bd5d199130c255d809801b6cd149a03b2f7fe51b425e0579a"
+  },
+  "quality/profile-06.json": {
+    "bytes": 59457,
+    "sha256": "4866951260f2f9105c370a7b3a7e8ef7849cbf29213fca27ab0ec133822842bf"
+  },
+  "quality/profile-07.json": {
+    "bytes": 155706,
+    "sha256": "e7b91eaecfc006f2bc3e48b214a98dc77f2cc3e154ba62d8c0ba146ffcf29f44"
+  },
+  "quality/profile-08.json": {
+    "bytes": 58162,
+    "sha256": "1d08e4dc2e536cd2dca5314a2d3342937b89da6109d2c782093145056f9d02b8"
+  },
+  "quality/profile-09.json": {
+    "bytes": 155362,
+    "sha256": "4c6704dd826778f19887890b388bf08388035ff38de3147f42354573f54b4700"
+  },
+  "quality/profile-10.json": {
+    "bytes": 56922,
+    "sha256": "8f4767b7b3ec60c5c4160556bdbf481cf3e5bf05d58f9cc2e0cbba1b6bc3f4ae"
+  },
+  "quality/profile-11.json": {
+    "bytes": 158328,
+    "sha256": "b6f4144b9a0cd95716a76d14024e95de0bf0d2483b326bbe3ad1564eb1e0dcee"
+  },
+  "quality/profile-12.json": {
+    "bytes": 58228,
+    "sha256": "774b5f3b36e4dadf6c400b91b16ad079d3cf98bd37f9eda4f625bf594c9d540e"
+  },
+  "quality/profile-13.json": {
+    "bytes": 156584,
+    "sha256": "f6de7e3fbacd1d1975c88bab93af28c304c6540bc3dadbe047a6a325d58a41e3"
+  },
+  "quality/profile-14.json": {
+    "bytes": 58099,
+    "sha256": "94a5a1d7b9f7ac54b47b0c6946d3fcda5c2540fc8ca7bf59950b9259cb517e57"
+  },
+  "quality/profile-15.json": {
+    "bytes": 155938,
+    "sha256": "32c49bcebd7862d251441a0468146ae8d02359acd533ccae854150a892936936"
+  },
+  "quality/profile-16.json": {
+    "bytes": 57721,
+    "sha256": "bfefc291e1c2c7bce7390d413769776dc68892b0207c0a59eaed420a60b05a28"
+  },
+  "quality/profile-17.json": {
+    "bytes": 152952,
+    "sha256": "b8b69140dedf6036312d94b257faf12cb23fb53fa03313012c6ebc9e2954c209"
+  },
+  "quality/profile-18.json": {
+    "bytes": 57865,
+    "sha256": "371602734643e76c1e5ba0e77a46255f9712aed6169a12a74822d823a10cdcf4"
+  },
+  "quality/profile-19.json": {
+    "bytes": 156137,
+    "sha256": "a29a406970a37395d910cbbd15249bf19676d309f2d5eb59769cf98f31d1b617"
+  },
+  "quality/profile-20.json": {
+    "bytes": 58254,
+    "sha256": "eb1f0c695763a0cad129c021fbf98fd78f10378562800a39966a0252083f7084"
+  },
+  "quality/profile-21.json": {
+    "bytes": 162221,
+    "sha256": "19a537d581e17cfb5a57fc81a370476b61259fea0bcfad0a80c3b75a49c20523"
+  },
+  "quality/profile-22.json": {
+    "bytes": 160823,
+    "sha256": "1f6b5f883ebf54b90e1c341e8e1efa2a74ae2557e97475d493b9529c4f3805ba"
+  },
+  "quality/profile-23.json": {
+    "bytes": 59044,
+    "sha256": "b79b73aebf11d177c33fc68b1d432b7343bc4c92062d4a291a27f18feff0d005"
+  },
+  "quality-fixtures.json": {
+    "bytes": 23856,
+    "sha256": "198584b99a0da8562b3a04ba2291cbccfc253c0dd30a21fddbfec3b396258ede"
+  },
+  "source-manifest.json": {
+    "bytes": 871722,
+    "sha256": "e7c8cdbed169c4d80e19b6a3f521adce4618db190bca691b0070e62a464fb72f"
+  },
+  "storage-metrics.json": {
+    "bytes": 118580,
+    "sha256": "b84827dde1e10e16e486a9229e5af54304be6de7d0c616f2e718492ce5400894"
+  },
+  "summary.json": {
+    "bytes": 338023,
+    "sha256": "1da0818c65c7c2f4e5875a6bb2609221d5e3b6544698fbbacd5f922b84ea8713"
+  },
+  "validate_public.py": {
+    "bytes": 5487,
+    "sha256": "00033df8500d73590f3278dc9ba73fd3b6b95aa2cb8bc8cda333fd0ebc0ca5f5"
+  },
+  "verify.py": {
+    "bytes": 10078,
+    "sha256": "3a3b68cbdc3d226c13b61e8e6823b173d059fe510a990c5fc7ad619164f0086d"
+  },
+  "vision-expected.json": {
+    "bytes": 935,
+    "sha256": "f32cee9b19da0f2849ed493e80da059c436c5093807e32e13487a85bba0effd0"
+  },
+  "vision-trials.json": {
+    "bytes": 173833,
+    "sha256": "9e76d373a76163360ff67fe8c804de7184d760697bd5d69b0b7dad6a4e8eb863"
+  }
+}
