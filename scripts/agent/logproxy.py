@@ -41,6 +41,7 @@ def parse_response(raw:bytes):
         elif d.get("reasoning"): reasoning+=d["reasoning"]
         for tc in (d.get("tool_calls") or []):
             i=tc.get("index",0); e=tools.setdefault(i,{"function":{"name":"","arguments":""}})
+            if tc.get("id"): e["id"]=tc["id"]
             fn=tc.get("function") or {}
             if fn.get("name"): e["function"]["name"]=fn["name"]
             if fn.get("arguments"): e["function"]["arguments"]+=fn["arguments"]
