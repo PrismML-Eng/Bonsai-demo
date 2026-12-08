@@ -130,6 +130,12 @@ def _log_images(obj, out_dir, cnt):
     if isinstance(obj, list): return [_log_images(x, out_dir, cnt) for x in obj]
     if isinstance(obj, dict): return {k: _log_images(v, out_dir, cnt) for k, v in obj.items()}
     return obj
+def _wire_messages(handler, rq, body):
+    """The request's messages as logged (images by reference); the count goes to handler._nimg for n_images."""
+    cnt = [0]; msgs = rq.get("messages")
+    if body and b"data:image/" in body: msgs = _log_images(msgs, os.path.join(os.path.dirname(os.path.abspath(OUT)), "wire_images"), cnt)
+    handler._nimg = cnt[0]
+    return msgs
 
 class H(BaseHTTPRequestHandler):
     protocol_version="HTTP/1.1"
@@ -275,14 +281,12 @@ class H(BaseHTTPRequestHandler):
                         _ids=[tc.get("id") for tc in (msg.get("tool_calls") or []) if tc.get("id")]
                         for _i in _ids: _REASON_ID[_i]=msg.get("reasoning_content") or ""
                         if not _ids: _REASON.setdefault(_rkey(msg),[]).append(msg.get("reasoning_content") or "")
-                    _nimg=[0]; _lm=rq.get("messages")
-                    if b"data:image/" in body: _lm=_log_images(_lm, os.path.join(os.path.dirname(os.path.abspath(OUT)),"wire_images"), _nimg)
                     rec={"ts":time.time(),"turn":TURN[0],"model":rq.get("model"),
                          "n_messages":len(rq.get("messages") or []),"has_tools":bool(rq.get("tools")),
                          "sampling":{k:rq.get(k) for k in ("temperature","top_p","top_k","min_p","max_tokens","stream","presence_penalty","frequency_penalty","repeat_penalty","repeat_last_n","reasoning_effort","reasoning","seed") if k in rq},
                          "chat_template_kwargs":rq.get("chat_template_kwargs"),
                          "usage":usage,"finish_reason":finish,"streamed":streamed,
-                         "messages":_lm,"n_images":_nimg[0],"tools":rq.get("tools"),"response_message":msg,"upstream":getattr(self,"_upstream",None),"provider":globals().get("_LAST_PROVIDER"),"preserve_reasoning":getattr(self,"_preserve",None),"resample":getattr(self,"_resample",None)}
+                         "messages":_wire_messages(self,rq,body),"n_images":getattr(self,"_nimg",0),"tools":rq.get("tools"),"response_message":msg,"upstream":getattr(self,"_upstream",None),"provider":globals().get("_LAST_PROVIDER"),"preserve_reasoning":getattr(self,"_preserve",None),"resample":getattr(self,"_resample",None)}
                     with open(OUT,"a",encoding="utf-8") as f: f.write(json.dumps(rec,ensure_ascii=False)+"\n")
                 except Exception: pass
     def do_POST(self): self._proxy("POST")
