@@ -187,6 +187,8 @@ if [ "$VISION" = screenshot ]; then
   grep -q '^  supports_vision:' "$HH/config.yaml" || {
     awk '{print} /^model:[[:space:]]*$/ && !d {print "  supports_vision: true"; d=1}' "$HH/config.yaml" > "$HH/config.yaml.tmp"
     mv "$HH/config.yaml.tmp" "$HH/config.yaml"; }
+  grep -q '^  supports_vision:[[:space:]]*true' "$HH/config.yaml" || {
+    echo "ABORT: AGENT_VISION=screenshot needs a config with a top-level 'model:' block and supports_vision true ($CFG)"; exit 1; }
 else
   grep -q '^auxiliary:' "$HH/config.yaml" || printf 'auxiliary:\n  vision:\n    timeout: %s\n' "${AGENT_CAPTION_TIMEOUT:-600}" >> "$HH/config.yaml"
 fi
