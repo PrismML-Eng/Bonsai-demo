@@ -259,6 +259,9 @@ else
   echo "browser_render=default" >> "$RUN/run.txt"
 fi
 cd "$WORK"
+# Harness version, so runs can later be filtered by the exact runner/proxy they used.
+{ echo "harness_git=$(git -C "$DEMO_DIR" describe --always --dirty --abbrev=12 2>/dev/null || echo unknown)"
+  echo "logproxy_sha256=$( { command -v sha256sum >/dev/null && sha256sum "$A/logproxy.py" || shasum -a 256 "$A/logproxy.py"; } | cut -d' ' -f1)"; } >> "$RUN/run.txt"
 HERMES_HOME="$HH" HERMES_EMPTY_RECOVERY_LOG="$RUN/empty_recovery.jsonl" HERMES_PRISM_CUT_RECOVERY_LOG="$RUN/cut_recovery.jsonl" \
   "$VENV/bin/python" "$A/daemonize.py" "$RUN/hermes.pid" "$RUN/stdout.log" "$RUN/stderr.log" \
   ${RUNAS[@]+"${RUNAS[@]}"} "$VENV/bin/python" "$A/hermes_z.py" "$WORK/TASK.md" -m "$MODEL" --provider custom -t file,terminal,coding,web,search,browser --yolo --cli
