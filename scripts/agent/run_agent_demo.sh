@@ -222,20 +222,28 @@ cp "$TASK" "$WORK/TASK.md"
 #     live in root's private home: move or copy them to a readable place and list them in AGENT_SANDBOX_BROWSER_DIRS as
 #     <dir>=<path under the user's HOME> pairs (default: /opt/agent-browser-browsers=.agent-browser/browsers and
 #     /opt/ms-playwright=.cache/ms-playwright, each linked only if it exists).
+#     /tmp stays shared (a private mount namespace needs CAP_SYS_ADMIN, which containers usually lack), and /tmp is sticky:
+#     a file another sandbox user created there cannot be replaced, so an agent writing a fixed name such as
+#     /tmp/game.js would hit "Permission denied" on a leftover from an earlier run. So, before each launch, entries in
+#     /tmp and /dev/shm owned by sandbox users (uid 61000-61999) with no running process are removed, and the run's
+#     TMPDIR/TMP/TEMP point into its own HOME. Two runs alive at once can still collide on the same fixed /tmp name.
 RUNAS=()
 if [ "${AGENT_SANDBOX_USER:-0}" = 1 ]; then
   [ "$(uname -s)" = Linux ] && [ "$(id -u)" = 0 ] || { echo "ABORT: AGENT_SANDBOX_USER=1 needs Linux and root"; exit 6; }
-  for c in useradd setpriv flock getent; do command -v $c >/dev/null || { echo "ABORT: AGENT_SANDBOX_USER=1 needs $c"; exit 6; }; done
+  for c in useradd setpriv flock getent pgrep; do command -v $c >/dev/null || { echo "ABORT: AGENT_SANDBOX_USER=1 needs $c"; exit 6; }; done
+  for u in $(find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid +60999 -uid -62000 -printf '%U\n' 2>/dev/null | sort -u); do
+    pgrep -u "$u" >/dev/null && continue   # that run is still alive
+    find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid "$u" -exec rm -rf -- {} + 2>/dev/null || true; done
   SBU=$( ( flock 9; for u in $(seq 61000 61999); do getent passwd $u >/dev/null || getent group $u >/dev/null || { useradd -M -U -u $u -d "/home/bagent$u" -s /bin/bash "bagent$u" >/dev/null 2>&1 && echo $u && break; }; done ) 9>/tmp/.bonsai_agent_useradd.lock )
   [ -n "$SBU" ] || { echo "ABORT: could not create a sandbox user"; exit 6; }
   # HOME lives outside the run dir, so archiving a run does not follow the browser links into the browser installs
-  UHOME="/home/bagent$SBU"; mkdir -p "$UHOME"
+  UHOME="/home/bagent$SBU"; mkdir -p "$UHOME/tmp"
   for pair in ${AGENT_SANDBOX_BROWSER_DIRS:-/opt/agent-browser-browsers=.agent-browser/browsers /opt/ms-playwright=.cache/ms-playwright}; do
     src=${pair%%=*}; dst="$UHOME/${pair#*=}"; [ -d "$src" ] || continue; mkdir -p "$(dirname "$dst")"; ln -s "$src" "$dst"; done
   touch "$RUN/empty_recovery.jsonl" "$RUN/cut_recovery.jsonl"
   chown -R "$SBU:$SBU" "$HH" "$UHOME" "$WORK" "$RUN/empty_recovery.jsonl" "$RUN/cut_recovery.jsonl"
   chmod 700 "$WORK" "$UHOME"
-  RUNAS=(setpriv --reuid="$SBU" --regid="$SBU" --clear-groups --inh-caps=-all --bounding-set=-all env HOME="$UHOME" USER="bagent$SBU" LOGNAME="bagent$SBU")
+  RUNAS=(setpriv --reuid="$SBU" --regid="$SBU" --clear-groups --inh-caps=-all --bounding-set=-all env HOME="$UHOME" USER="bagent$SBU" LOGNAME="bagent$SBU" TMPDIR="$UHOME/tmp" TMP="$UHOME/tmp" TEMP="$UHOME/tmp")
   echo "sandbox_user=bagent$SBU uid=$SBU home=$UHOME" >> "$RUN/run.txt"
 fi
 
