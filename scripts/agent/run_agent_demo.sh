@@ -6,6 +6,7 @@
 #   ./scripts/agent/run_agent_demo.sh task <task.md> [name]        # any brief of your own
 #
 # Environment:
+#   AGENT_SEED_DIR   game mode: starter files copied into the workspace before the run (default: none)
 #   AGENT_UPSTREAM   host:port of llama-server            (default 127.0.0.1:8080)
 #   AGENT_MODEL      model id to send / expect             (default: first id from /v1/models)
 #   AGENT_TRACE      1 = put scripts/agent/logproxy.py between Hermes and the server: records every request
@@ -20,7 +21,6 @@
 #   AGENT_CTX        declared context in the Hermes config (default 131072; must be <= the server's -c)
 #   AGENT_WORKSPACE_ROOT  absolute workspace root (default: bonsai-agent under the system temp directory)
 #   AGENT_HOME_ROOT  where the run's private HERMES_HOME is created (default: agent-runs/, i.e. <run>/home)
-#   AGENT_SEED_DIR   game mode: starter files copied into the workspace before the run (default: none)
 #   AGENT_MAX_TURNS  tool-call limit written into the run's Hermes config (default: game 150 from its config, others 90)
 #   AGENT_COMPACT_THRESHOLD  compression.threshold written into the run's Hermes config (default: the config file's)
 #   AGENT_RESEED     1 (default) = with AGENT_TRACE=1 the proxy gives a request that the patched Hermes marks as an
