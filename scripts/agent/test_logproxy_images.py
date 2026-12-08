@@ -61,6 +61,31 @@ class LogProxyImageTests(unittest.TestCase):
             saved = Path(tmp) / "wire_images" / ref[len("wireimg:"):]
             self.assertEqual(saved.read_bytes(), base64.b64decode(png))
 
+    def test_only_well_formed_images_become_references(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(__file__).with_name("logproxy.py")
+            args = [str(script), "0", "127.0.0.1", "1", str(Path(tmp) / "log.jsonl")]
+            with patch.object(sys, "argv", args), patch.dict(os.environ, {}, clear=True):
+                log_images = runpy.run_path(str(script))["_log_images"]
+            out = Path(tmp) / "wire_images"
+            good = base64.b64encode(b"img").decode()
+            cases = {
+                "data:image/png;base64,abc": None,                            # does not decode: kept inline
+                "data:image/../../x;base64," + good: None,                    # type is not a plain token
+                "data:image/png;base64," + good + " and some prose": None,    # not exactly one data URL
+                "data:image/weird;base64," + good: ".img",                    # unknown type: generic extension
+                "data:image/svg+xml;base64," + good: ".svg",
+            }
+            for url, ext in cases.items():
+                cnt = [0]
+                logged = log_images(url, str(out), cnt)
+                if ext is None:
+                    self.assertEqual(logged, url)
+                    self.assertEqual(cnt[0], 0)
+                else:
+                    self.assertTrue(logged.startswith("wireimg:") and logged.endswith(ext), logged)
+                    self.assertTrue((out / logged[len("wireimg:"):]).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
