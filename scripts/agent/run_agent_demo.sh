@@ -86,7 +86,7 @@ grep -q "\"$MODEL\"" "$TMPM" || { echo "ABORT: $UP does not serve '$MODEL' (it s
 # Per-request context the server allows. llama-server: /props n_ctx divided by its slots. vLLM has no /props and no
 # slots: /v1/models reports max_model_len. AGENT_SERVED_CTX overrides both (some llama.cpp builds already report the
 # per-slot n_ctx in /props, which the division would undercount).
-if [ -n "${AGENT_SERVED_CTX:-}" ]; then SERVED="$AGENT_SERVED_CTX"; echo "note: server context from AGENT_SERVED_CTX=$SERVED"
+if [ -n "${AGENT_SERVED_CTX:-}" ]; then case "$AGENT_SERVED_CTX" in *[!0-9]*) echo "ABORT: AGENT_SERVED_CTX must be a number of tokens (got '$AGENT_SERVED_CTX')"; exit 1 ;; esac; SERVED="$AGENT_SERVED_CTX"; echo "note: server context from AGENT_SERVED_CTX=$SERVED"
 else
   SERVED=$(curl -sf --max-time 10 "http://$UP/props" | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d.get("default_generation_settings") or {}; n=int(g.get("n_ctx") or d.get("n_ctx") or 0); print(n//max(1,int(d.get("total_slots") or 1)))' 2>/dev/null || echo 0)
   [ "${SERVED:-0}" -gt 0 ] || SERVED=$(python3 -c 'import json,sys; m=[x for x in json.load(open(sys.argv[1]))["data"] if x["id"]==sys.argv[2]]; print(int((m[0] if m else {}).get("max_model_len") or 0))' "$TMPM" "$MODEL" 2>/dev/null || echo 0)
