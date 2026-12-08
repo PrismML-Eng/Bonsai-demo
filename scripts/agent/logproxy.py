@@ -67,7 +67,7 @@ _REASON_ID = {}   # tool-call id -> reasoning
 # A reply is relayed to the client first and parsed/stored in the handler's finally block. A long streamed turn (tens of
 # thousands of tokens) takes seconds to parse, and the client can run a fast tool (e.g. write_file) and send its next
 # request before the store lands, so that turn's reasoning was reported missing for one request. Tool-bearing requests in
-# flight are counted; a lookup that misses waits until the id appears or none are in flight (at most REPLAY_WAIT_S).
+# flight are counted; a lookup that misses waits until the id appears or none are in flight (REPLAY_WAIT_S in total per request).
 import threading as _th
 _PEND_CV = _th.Condition(); _PEND = [0]
 REPLAY_WAIT_S = float(os.environ.get("REPLAY_WAIT_S", "120"))
@@ -78,8 +78,7 @@ def _pend_done(h):
     if getattr(h, "_pend", False):
         h._pend = False
         with _PEND_CV: _PEND[0] -= 1; _PEND_CV.notify_all()
-def _lookup_reason(ids):
-    end = time.time() + REPLAY_WAIT_S
+def _lookup_reason(ids, end):
     with _PEND_CV:
         while True:
             r = next((_REASON_ID[i] for i in ids if i in _REASON_ID), None)
@@ -167,13 +166,13 @@ class H(BaseHTTPRequestHandler):
                 sys.stderr.write("cut-turn handling failed: %r\n"%(_e,))
         if PRESERVE_REASONING and body and self.path.endswith("/chat/completions"):
             try:
-                _rq=json.loads(body); _hit=0; _miss=0; _seen={}
+                _rq=json.loads(body); _hit=0; _miss=0; _seen={}; _deadline=time.time()+REPLAY_WAIT_S   # one wait budget per request
                 for _i,_m in enumerate(_rq.get("messages") or []):
                     if _m.get("role")!="assistant" or _i in _cut_idx: continue
                     _ids=[tc.get("id") for tc in (_m.get("tool_calls") or []) if tc.get("id")]
                     if _ids:
                         if _m.get("reasoning_content"): continue
-                        _r=_lookup_reason(_ids)
+                        _r=_lookup_reason(_ids, _deadline)
                         if _r: _m["reasoning_content"]=_r; _hit+=1
                         else: _miss+=1
                         continue

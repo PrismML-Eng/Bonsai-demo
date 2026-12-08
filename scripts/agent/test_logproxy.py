@@ -223,6 +223,49 @@ class LogProxyTests(unittest.TestCase):
                 server.server_close()
                 serving.join()
 
+    def test_missing_reasoning_waits_once_per_request(self):
+        """Reasoning that never arrives (e.g. ids from before a proxy restart) is waited for at most REPLAY_WAIT_S per
+        request in total, not per message, even while another tool-bearing request is in flight."""
+        calls = [
+            {"id": "lost_%d" % i, "type": "function", "function": {"name": "f", "arguments": "{}"}}
+            for i in range(3)
+        ]
+        history = [{"role": "user", "content": "go"}]
+        for c in calls:
+            history += [
+                {"role": "assistant", "tool_calls": [c]},
+                {"role": "tool", "tool_call_id": c["id"], "content": "ok"},
+            ]
+        reply = Mock(status=200, headers={}, read=Mock(return_value=b"{}"))
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(__file__).with_name("logproxy.py")
+            args = [str(script), "0", "127.0.0.1", "1", str(Path(tmp) / "log.jsonl")]
+            with (
+                patch.object(sys, "argv", args),
+                patch.dict(os.environ, {"PRESERVE_REASONING": "1", "REPLAY_WAIT_S": "1"}, clear=True),
+            ):
+                handler = runpy.run_path(str(script))["H"]
+            handler._proxy.__globals__["_PEND"][0] = 1   # another tool-bearing request is in flight
+            with (
+                HTTPServer(("127.0.0.1", 0), handler) as server,
+                patch("urllib.request.urlopen", return_value=reply),
+            ):
+                worker = threading.Thread(target=server.handle_request)
+                worker.start()
+                client = http.client.HTTPConnection(*server.server_address, timeout=30)
+                start = time.time()
+                try:
+                    client.request(
+                        "POST",
+                        "/v1/chat/completions",
+                        json.dumps({"messages": history, "tools": [{"type": "function", "function": {"name": "f"}}]}),
+                    )
+                    self.assertEqual(client.getresponse().status, 200)
+                finally:
+                    client.close()
+                    worker.join()
+                self.assertLess(time.time() - start, 2.0)
+
 
 if __name__ == "__main__":
     unittest.main()
