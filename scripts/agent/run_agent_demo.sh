@@ -18,6 +18,7 @@
 #   AGENT_CONFIG     Hermes config to use                  (default: round0 -> hermes-config-round0.yaml,
 #                                                                    feedback -> hermes-config-feedback.yaml)
 #   AGENT_CTX        declared context in the Hermes config (default 131072; must be <= the server's -c)
+#   AGENT_SERVED_CTX per-request context the server allows (default: llama-server /props, or vLLM's max_model_len)
 #   AGENT_WORKSPACE_ROOT  absolute workspace root (default: bonsai-agent under the system temp directory)
 #   AGENT_HOME_ROOT  where the run's private HERMES_HOME is created (default: agent-runs/, i.e. <run>/home)
 #   AGENT_MAX_TURNS  tool-call limit written into the run's Hermes config (default: game 150 from its config, others 90)
@@ -79,10 +80,17 @@ WORK_PARENT="$ROOT/$NAME"
 
 # 1. the server must be ours (checked before anything is created, so a failed check leaves nothing behind)
 TMPM=$(mktemp); trap 'rm -f "$TMPM"' EXIT
-curl -sf --max-time 10 "http://$UP/v1/models" > "$TMPM" || { echo "ABORT: no llama-server at $UP"; exit 1; }
+curl -sf --max-time 10 "http://$UP/v1/models" > "$TMPM" || { echo "ABORT: no OpenAI-compatible server (llama-server or vLLM) at $UP"; exit 1; }
 MODEL="${AGENT_MODEL:-$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["data"][0]["id"])' "$TMPM")}"
 grep -q "\"$MODEL\"" "$TMPM" || { echo "ABORT: $UP does not serve '$MODEL' (it serves: $(python3 -c 'import json,sys; print([m["id"] for m in json.load(open(sys.argv[1]))["data"]])' "$TMPM"))"; exit 1; }
-SERVED=$(curl -sf --max-time 10 "http://$UP/props" | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d.get("default_generation_settings") or {}; n=int(g.get("n_ctx") or d.get("n_ctx") or 0); print(n//max(1,int(d.get("total_slots") or 1)))' 2>/dev/null || echo 0)
+# Per-request context the server allows. llama-server: /props n_ctx divided by its slots. vLLM has no /props and no
+# slots: /v1/models reports max_model_len. AGENT_SERVED_CTX overrides both (some llama.cpp builds already report the
+# per-slot n_ctx in /props, which the division would undercount).
+if [ -n "${AGENT_SERVED_CTX:-}" ]; then SERVED="$AGENT_SERVED_CTX"; echo "note: server context from AGENT_SERVED_CTX=$SERVED"
+else
+  SERVED=$(curl -sf --max-time 10 "http://$UP/props" | python3 -c 'import json,sys; d=json.load(sys.stdin); g=d.get("default_generation_settings") or {}; n=int(g.get("n_ctx") or d.get("n_ctx") or 0); print(n//max(1,int(d.get("total_slots") or 1)))' 2>/dev/null || echo 0)
+  [ "${SERVED:-0}" -gt 0 ] || SERVED=$(python3 -c 'import json,sys; m=[x for x in json.load(open(sys.argv[1]))["data"] if x["id"]==sys.argv[2]]; print(int((m[0] if m else {}).get("max_model_len") or 0))' "$TMPM" "$MODEL" 2>/dev/null || echo 0)
+fi
 CTX="${AGENT_CTX:-131072}"
 # Per-reply output cap. Hermes sends max_tokens from its config on every request, and a request's max_tokens overrides
 # the server's -n. Hermes also places compaction at threshold x (context - config max_tokens). Game mode makes all three
@@ -130,7 +138,7 @@ cleanup(){ [ "$LAUNCHED" = 1 ] && return 0
   [ "$MADE_WORK" = 1 ] && [ -n "${WORK_PARENT:-}" ] && rm -rf -- "$WORK_PARENT" || true
   rm -rf -- "$RUN" || true; echo "launch failed; $RUN and the directories it created were removed" >&2; }
 trap cleanup EXIT
-curl -sf --max-time 10 "http://$UP/props" > "$RUN/server-props.json"
+curl -sf --max-time 10 "http://$UP/props" > "$RUN/server-props.json" || cp "$TMPM" "$RUN/server-props.json"   # vLLM has no /props: keep /v1/models
 
 # 2. seed and (optionally) the wire proxy
 TRACE="${AGENT_TRACE:-0}"; SEED="${AGENT_SEED-42}"; EFFORT="${AGENT_EFFORT:-}"; PRESERVE="${AGENT_PRESERVE:-0}"
