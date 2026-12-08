@@ -20,6 +20,7 @@
 #   AGENT_CTX        declared context in the Hermes config (default 131072; must be <= the server's -c)
 #   AGENT_WORKSPACE_ROOT  absolute workspace root (default: bonsai-agent under the system temp directory)
 #   AGENT_HOME_ROOT  where the run's private HERMES_HOME is created (default: agent-runs/, i.e. <run>/home)
+#   AGENT_SEED_DIR   game mode: starter files copied into the workspace before the run (default: none)
 #   AGENT_MAX_TURNS  tool-call limit written into the run's Hermes config (default: game 150 from its config, others 90)
 #   AGENT_COMPACT_THRESHOLD  compression.threshold written into the run's Hermes config (default: the config file's)
 #   AGENT_RESEED     1 (default) = with AGENT_TRACE=1 the proxy gives a request that the patched Hermes marks as an
@@ -48,7 +49,7 @@ case "$MODE" in
   feedback) PREV=${2:?previous run dir}; TASK=${3:?feedback .md}; NAME=${4:-$(basename "$PREV")_fb}; SEED_DIR="$PREV/workspace"; CFG_DEFAULT=hermes-config-feedback.yaml ;;
   task)     TASK=${2:?task .md}; NAME=${3:-task_$(date +%Y%m%dT%H%M%S)}; SEED_DIR=""; CFG_DEFAULT=hermes-config-round0.yaml ;;
   game)     G=${2:?game name, one of: $(ls "$DEMO_DIR/demos/games" | grep -v README | tr '\n' ' ')}; TASK="$DEMO_DIR/demos/games/$G/prompt.md"
-            NAME=${3:-${G}_$(date +%Y%m%dT%H%M%S)}; SEED_DIR=""; CFG_DEFAULT=hermes-config-games.yaml
+            NAME=${3:-${G}_$(date +%Y%m%dT%H%M%S)}; SEED_DIR="${AGENT_SEED_DIR:-}"; CFG_DEFAULT=hermes-config-games.yaml
             # the game setting: 262144 context, reasoning kept across turns (needs the proxy), xhigh, empty-reply
             # resample and cut tool-call recovery (patched Hermes). Each can be overridden with the variable named here;
             # demos/games/README.md lists the overrides that reproduce the settings of each published game.
