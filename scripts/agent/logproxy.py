@@ -134,20 +134,29 @@ if _ikw:
 # distinct image is written once to <transcript dir>/wire_images/<sha256[:20]>.<ext> and the logged copy carries
 # "wireimg:<file>". Every later request repeats the whole history, so logging the base64 inline would grow the
 # transcript by every earlier image on every turn. The forwarded request is unchanged.
-import hashlib as _hl, base64 as _b64
+# Only an exact data:image/<type>;base64,<payload> string is replaced; the file name is the payload hash plus an
+# extension from a fixed list, so nothing from the request reaches the path. If decoding or writing fails, the original
+# string is logged.
+import hashlib as _hl, base64 as _b64, binascii as _ba, re as _re
+_IMG_URL = _re.compile(r"data:image/([A-Za-z0-9.+-]{1,32});base64,([A-Za-z0-9+/]+={0,2})")
+_IMG_EXT = {"png": "png", "jpeg": "jpg", "jpg": "jpg", "webp": "webp", "gif": "gif", "bmp": "bmp", "svg+xml": "svg"}
 def _log_images(obj, out_dir, cnt):
     if isinstance(obj, str):
-        if obj.startswith("data:image/") and ";base64," in obj:
-            head, data = obj.split(",", 1)
-            ext = head[len("data:image/"):].split(";")[0].replace("jpeg", "jpg") or "img"
-            h = _hl.sha256(data.encode()).hexdigest()[:20]; fn = "%s.%s" % (h, ext)
-            fp = os.path.join(out_dir, fn); cnt[0] += 1
+        m = _IMG_URL.fullmatch(obj) if obj.startswith("data:image/") else None
+        if m:
+            ext = _IMG_EXT.get(m.group(1).lower(), "img")
+            fn = "%s.%s" % (_hl.sha256(m.group(2).encode()).hexdigest()[:20], ext)
+            fp = os.path.join(out_dir, fn)
             if not os.path.exists(fp):
                 try:
+                    raw = _b64.b64decode(m.group(2), validate=False)
                     os.makedirs(out_dir, exist_ok=True)
-                    with open(fp + ".tmp", "wb") as f: f.write(_b64.b64decode(data))
+                    with open(fp + ".tmp", "wb") as f: f.write(raw)
                     os.replace(fp + ".tmp", fp)
-                except Exception as e: sys.stderr.write("wireimg write failed: %r\n" % (e,))
+                except (OSError, ValueError, _ba.Error) as e:
+                    sys.stderr.write("wireimg write failed, logging the image inline: %r\n" % (e,))
+                    return obj
+            cnt[0] += 1
             return "wireimg:" + fn
         return obj
     if isinstance(obj, list): return [_log_images(x, out_dir, cnt) for x in obj]
