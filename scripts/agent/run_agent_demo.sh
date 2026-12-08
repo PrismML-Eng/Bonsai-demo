@@ -217,8 +217,10 @@ cp "$TASK" "$WORK/TASK.md"
 
 # 4b. Optional sandbox (AGENT_SANDBOX_USER=1; Linux, run as root). The agent runs shell commands with --yolo, and as root
 #     a command such as `rm -rf` outside the workspace can damage the host or this checkout. With the sandbox, Hermes and
-#     every tool it runs (terminal, code, files, browser) run as a fresh per-run user (uid 61000-61999, own group, no
-#     supplementary groups, no capabilities). It can write only its workspace, its Hermes home, its own HOME, the two
+#     every tool it runs (terminal, code, files, browser) run as a fresh per-run user (uid 61000-64999, own group, no
+#     supplementary groups, no capabilities). Users are never removed: removing one would free its uid for reuse, and the
+#     next user with that uid would own the old run's workspace. When the range is used up the launch aborts with a
+#     message; remove old bagentNNNNN users (userdel) together with their runs' workspaces to free uids. It can write only its workspace, its Hermes home, its own HOME, the two
 #     recovery logs, /tmp and /dev/shm; the run dir, wire.jsonl and the proxy stay owned by root. The demo checkout and
 #     the Hermes venv must be readable by other users. Browsers installed for root (agent-browser, Playwright) usually
 #     live in root's private home: move or copy them to a readable place and list them in AGENT_SANDBOX_BROWSER_DIRS as
@@ -227,17 +229,18 @@ cp "$TASK" "$WORK/TASK.md"
 #     /tmp stays shared (a private mount namespace needs CAP_SYS_ADMIN, which containers usually lack), and /tmp is sticky:
 #     a file another sandbox user created there cannot be replaced, so an agent writing a fixed name such as
 #     /tmp/game.js would hit "Permission denied" on a leftover from an earlier run. So, before each launch, entries in
-#     /tmp and /dev/shm owned by sandbox users (uid 61000-61999) with no running process are removed, and the run's
+#     /tmp and /dev/shm owned by sandbox users (uid 61000-64999) with no running process are removed, and the run's
 #     TMPDIR/TMP/TEMP point into its own HOME. Two runs alive at once can still collide on the same fixed /tmp name.
 RUNAS=()
 if [ "${AGENT_SANDBOX_USER:-0}" = 1 ]; then
   [ "$(uname -s)" = Linux ] && [ "$(id -u)" = 0 ] || { echo "ABORT: AGENT_SANDBOX_USER=1 needs Linux and root"; exit 6; }
   for c in useradd setpriv flock getent pgrep; do command -v $c >/dev/null || { echo "ABORT: AGENT_SANDBOX_USER=1 needs $c"; exit 6; }; done
-  for u in $(find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid +60999 -uid -62000 -printf '%U\n' 2>/dev/null | sort -u); do
+  for u in $(find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid +60999 -uid -65000 -printf '%U\n' 2>/dev/null | sort -u); do
     pgrep -u "$u" >/dev/null && continue   # that run is still alive
     find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid "$u" -exec rm -rf -- {} + 2>/dev/null || true; done
-  SBU=$( ( flock 9; for u in $(seq 61000 61999); do getent passwd $u >/dev/null || getent group $u >/dev/null || { useradd -M -U -u $u -d "/home/bagent$u" -s /bin/bash "bagent$u" >/dev/null 2>&1 && echo $u && break; }; done ) 9>/tmp/.bonsai_agent_useradd.lock )
-  [ -n "$SBU" ] || { echo "ABORT: could not create a sandbox user"; exit 6; }
+  LOCKD=/run; [ -d $LOCKD ] && [ -w $LOCKD ] || LOCKD=/var/lock   # root-only dir: a sandbox user cannot plant a symlink there
+  SBU=$( ( flock 9; for u in $(seq 61000 64999); do getent passwd $u >/dev/null || getent group $u >/dev/null || { useradd -M -U -u $u -d "/home/bagent$u" -s /bin/bash "bagent$u" >/dev/null 2>&1 && echo $u && break; }; done ) 9>>"$LOCKD/bonsai_agent_useradd.lock" ) || SBU=
+  [ -n "$SBU" ] || { echo "ABORT: could not create a sandbox user (uids 61000-64999 used up, or useradd failed)"; exit 6; }
   # HOME lives outside the run dir, so archiving a run does not follow the browser links into the browser installs
   UHOME="/home/bagent$SBU"; mkdir -p "$UHOME/tmp"
   for pair in ${AGENT_SANDBOX_BROWSER_DIRS:-/opt/agent-browser-browsers=.agent-browser/browsers /opt/ms-playwright=.cache/ms-playwright}; do
