@@ -20,13 +20,13 @@
 #   AGENT_CTX        declared context in the Hermes config (default 131072; must be <= the server's -c)
 #   AGENT_WORKSPACE_ROOT  absolute workspace root (default: bonsai-agent under the system temp directory)
 #   AGENT_HOME_ROOT  where the run's private HERMES_HOME is created (default: agent-runs/, i.e. <run>/home)
+#   AGENT_BROWSER_RENDER  gpu = (Linux + NVIDIA) WebGL in the agent's headless browser on the GPU via ANGLE/EGL;
+#                    default = the browser's own choice (software rendering when headless). See "Browser rendering" below.
 #   AGENT_MAX_TURNS  tool-call limit written into the run's Hermes config (default: game 150 from its config, others 90)
 #   AGENT_COMPACT_THRESHOLD  compression.threshold written into the run's Hermes config (default: the config file's)
 #   AGENT_RESEED     1 (default) = with AGENT_TRACE=1 the proxy gives a request that the patched Hermes marks as an
 #                    empty-reply resample (header X-Agent-Resample) a different seed, so the resample can differ;
 #                    unmarked requests always keep their seed; 0 = off
-#   AGENT_BROWSER_RENDER  gpu = (Linux + NVIDIA) WebGL in the agent's headless browser on the GPU via ANGLE/EGL;
-#                    default = the browser's own choice (software rendering when headless). See "4b" below.
 #
 # The working directory path, model id and skill list are part of the system prompt Hermes builds.
 # The workspace is portable rather than tied to the recording machine. The run name, model alias
@@ -186,7 +186,10 @@ WORK="$WORK_PARENT/workspace"; mkdir "$WORK"; ln -s "$WORK" "$RUN/workspace"
 cp "$TASK" "$WORK/TASK.md"
 { echo "model=$MODEL"; echo "upstream=$UP"; echo "base_url=$BASE"; echo "trace=$TRACE"; echo "preserve_reasoning=$PRESERVE"; echo "hermes_empty_recovery=${HERMES_EMPTY_RECOVERY:-off}"; echo "hermes_cut_recovery=$([ "${HERMES_PRISM_CUT_RECOVERY:-}" = 1 ] && echo on || echo off)"; echo "reseed_repeats=$([ "$TRACE" = 1 ] && [ "${AGENT_RESEED:-1}" != 0 ] && echo on || echo off)"; echo "seed=${SEED:-none} ($([ "$TRACE" = 1 ] && echo injected-per-request || echo server -s))"; echo "inject=$INJECT"; echo "config=$(basename "$CFG")"; echo "max_turns=$(sed -n "s/^  max_turns: \([0-9]*\).*/\1/p" "$HH/config.yaml")"; echo "compaction_threshold=$(sed -n "s/^  threshold: //p" "$HH/config.yaml")"; echo "declared_ctx=$CTX"; echo "max_tokens=${INJECT_MAXTOK:+$INJECT_MAXTOK per request (proxy), config }$(sed -n "s/^  max_tokens: //p" "$HH/config.yaml")"; [ -n "$MAXTOK_SRC" ] && echo "max_tokens_source=$MAXTOK_SRC"; echo "server_ctx_per_slot=$SERVED"; echo "task=$TASK"; [ -n "$SEED_DIR" ] && echo "seeded_from=$SEED_DIR"; echo "hermes=$(git -C "$DEMO_DIR/.hermes-agent" rev-parse --short HEAD 2>/dev/null)"; echo "hermes_home=$HH"; echo "workspace=$WORK"; echo "agent_browser=$( { [ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" --version; } 2>/dev/null || echo unpinned-npx)"; echo "started=$(date -u +%FT%TZ)"; } > "$RUN/run.txt"
 
-# 4b. Browser rendering (AGENT_BROWSER_RENDER). A headless Chrome falls back to software WebGL (SwiftShader); 3D games the
+# 5. launch Hermes detached; the task text is read from a file so it never sits in argv. The pinned
+#    agent-browser (install_hermes.sh) goes first on PATH so Hermes does not fall back to npx.
+[ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && export PATH="$DEMO_DIR/.agent-browser/node_modules/.bin:$PATH"
+# Browser rendering (AGENT_BROWSER_RENDER). A headless Chrome falls back to software WebGL (SwiftShader); 3D games the
 #     agent tests in the browser then run at a few frames per second and take several CPU cores each, which slows its
 #     play-testing and, with several runs per machine, starves the CPU. gpu = render WebGL on the GPU through ANGLE over
 #     EGL (Linux with the NVIDIA driver and libEGL, e.g. Debian/Ubuntu libegl1). Recorded in run.txt (browser_render=).
@@ -202,10 +205,6 @@ if [ "${AGENT_BROWSER_RENDER:-default}" = gpu ]; then
 else
   echo "browser_render=default" >> "$RUN/run.txt"
 fi
-
-# 5. launch Hermes detached; the task text is read from a file so it never sits in argv. The pinned
-#    agent-browser (install_hermes.sh) goes first on PATH so Hermes does not fall back to npx.
-[ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && export PATH="$DEMO_DIR/.agent-browser/node_modules/.bin:$PATH"
 cd "$WORK"
 HERMES_HOME="$HH" HERMES_EMPTY_RECOVERY_LOG="$RUN/empty_recovery.jsonl" HERMES_PRISM_CUT_RECOVERY_LOG="$RUN/cut_recovery.jsonl" \
   "$VENV/bin/python" "$A/daemonize.py" "$RUN/hermes.pid" "$RUN/stdout.log" "$RUN/stderr.log" \
