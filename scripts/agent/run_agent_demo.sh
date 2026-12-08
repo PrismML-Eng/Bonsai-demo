@@ -17,6 +17,10 @@
 #                    AGENT_TRACE=1 pass it to the server instead: --chat-template-kwargs '{"reasoning_effort":"medium"}'
 #   AGENT_CONFIG     Hermes config to use                  (default: round0 -> hermes-config-round0.yaml,
 #                                                                    feedback -> hermes-config-feedback.yaml)
+#   AGENT_VISION     how the model sees images (browser screenshots, vision_analyze): caption (default) = the model
+#                    describes each image in its own auxiliary vision call and the agent gets the text; screenshot =
+#                    images go to the main model natively (model.supports_vision). Both need the vision projector
+#                    (mmproj) on the server. AGENT_CAPTION_TIMEOUT sets the caption call timeout (default 600 s).
 #   AGENT_CTX        declared context in the Hermes config (default 131072; must be <= the server's -c)
 #   AGENT_WORKSPACE_ROOT  absolute workspace root (default: bonsai-agent under the system temp directory)
 #   AGENT_HOME_ROOT  where the run's private HERMES_HOME is created (default: agent-runs/, i.e. <run>/home)
@@ -60,6 +64,8 @@ case "$MODE" in
   *) echo "unknown mode $MODE"; exit 1 ;;
 esac
 CFG="${AGENT_CONFIG:-$A/$CFG_DEFAULT}"
+VISION="${AGENT_VISION:-caption}"
+case "$VISION" in caption|screenshot) ;; *) echo "ABORT: AGENT_VISION must be caption or screenshot (got '$VISION')"; exit 1 ;; esac
 # The run name becomes a directory under agent-runs/ and the workspace root.
 # Require a plain name; existing directories are never reused or deleted.
 [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || { echo "ABORT: run name '$NAME' must match [A-Za-z0-9][A-Za-z0-9._-]*"; exit 1; }
@@ -174,6 +180,16 @@ MADE_HOME=1
 [ "${GAME_MAXTOK_FROM_SERVER:-0}" = 1 ] || FORCE_TURNS="${AGENT_MAX_TURNS:-90}"
 [ -n "${AGENT_MAX_TURNS:-}" ] && FORCE_TURNS="$AGENT_MAX_TURNS"
 sed ${FORCE_TURNS:+-e "s/^  max_turns: [0-9]*/  max_turns: ${FORCE_TURNS}/"} ${AGENT_COMPACT_THRESHOLD:+-e "s/^  threshold: .*/  threshold: ${AGENT_COMPACT_THRESHOLD}/"} -e "s/^  default: .*/  default: ${MODEL}/" -e "s#base_url: http://localhost:[0-9]*/v1#base_url: ${BASE}#" -e "s/^  context_length: .*/  context_length: ${CTX}/" ${CFG_MAXTOK:+-e "s/^  max_tokens: .*/  max_tokens: ${CFG_MAXTOK}/"} "$CFG" > "$HH/config.yaml"
+# Vision mode. caption: Hermes' auxiliary vision client calls the same endpoint (the model captions its own screenshots);
+# with thinking on, a caption call can outlast Hermes' 120 s default, so give it AGENT_CAPTION_TIMEOUT unless the config
+# already has an auxiliary block. screenshot: declare the main model vision-capable so images are attached natively.
+if [ "$VISION" = screenshot ]; then
+  grep -q '^  supports_vision:' "$HH/config.yaml" || {
+    awk '{print} /^model:[[:space:]]*$/ && !d {print "  supports_vision: true"; d=1}' "$HH/config.yaml" > "$HH/config.yaml.tmp"
+    mv "$HH/config.yaml.tmp" "$HH/config.yaml"; }
+else
+  grep -q '^auxiliary:' "$HH/config.yaml" || printf 'auxiliary:\n  vision:\n    timeout: %s\n' "${AGENT_CAPTION_TIMEOUT:-600}" >> "$HH/config.yaml"
+fi
 
 # 4. Claim a fresh workspace atomically; never remove or reuse existing work.
 mkdir -p "$ROOT"
@@ -182,7 +198,7 @@ MADE_WORK=1
 WORK="$WORK_PARENT/workspace"; mkdir "$WORK"; ln -s "$WORK" "$RUN/workspace"
 [ -n "$SEED_DIR" ] && cp -a "$SEED_DIR"/. "$WORK"/ && rm -f "$WORK/TASK.md"
 cp "$TASK" "$WORK/TASK.md"
-{ echo "model=$MODEL"; echo "upstream=$UP"; echo "base_url=$BASE"; echo "trace=$TRACE"; echo "preserve_reasoning=$PRESERVE"; echo "hermes_empty_recovery=${HERMES_EMPTY_RECOVERY:-off}"; echo "hermes_cut_recovery=$([ "${HERMES_PRISM_CUT_RECOVERY:-}" = 1 ] && echo on || echo off)"; echo "reseed_repeats=$([ "$TRACE" = 1 ] && [ "${AGENT_RESEED:-1}" != 0 ] && echo on || echo off)"; echo "seed=${SEED:-none} ($([ "$TRACE" = 1 ] && echo injected-per-request || echo server -s))"; echo "inject=$INJECT"; echo "config=$(basename "$CFG")"; echo "max_turns=$(sed -n "s/^  max_turns: \([0-9]*\).*/\1/p" "$HH/config.yaml")"; echo "compaction_threshold=$(sed -n "s/^  threshold: //p" "$HH/config.yaml")"; echo "declared_ctx=$CTX"; echo "max_tokens=${INJECT_MAXTOK:+$INJECT_MAXTOK per request (proxy), config }$(sed -n "s/^  max_tokens: //p" "$HH/config.yaml")"; [ -n "$MAXTOK_SRC" ] && echo "max_tokens_source=$MAXTOK_SRC"; echo "server_ctx_per_slot=$SERVED"; echo "task=$TASK"; [ -n "$SEED_DIR" ] && echo "seeded_from=$SEED_DIR"; echo "hermes=$(git -C "$DEMO_DIR/.hermes-agent" rev-parse --short HEAD 2>/dev/null)"; echo "hermes_home=$HH"; echo "workspace=$WORK"; echo "agent_browser=$( { [ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" --version; } 2>/dev/null || echo unpinned-npx)"; echo "started=$(date -u +%FT%TZ)"; } > "$RUN/run.txt"
+{ echo "model=$MODEL"; echo "upstream=$UP"; echo "base_url=$BASE"; echo "trace=$TRACE"; echo "preserve_reasoning=$PRESERVE"; echo "hermes_empty_recovery=${HERMES_EMPTY_RECOVERY:-off}"; echo "hermes_cut_recovery=$([ "${HERMES_PRISM_CUT_RECOVERY:-}" = 1 ] && echo on || echo off)"; echo "reseed_repeats=$([ "$TRACE" = 1 ] && [ "${AGENT_RESEED:-1}" != 0 ] && echo on || echo off)"; echo "seed=${SEED:-none} ($([ "$TRACE" = 1 ] && echo injected-per-request || echo server -s))"; echo "inject=$INJECT"; echo "config=$(basename "$CFG")"; echo "vision=$VISION"; echo "max_turns=$(sed -n "s/^  max_turns: \([0-9]*\).*/\1/p" "$HH/config.yaml")"; echo "compaction_threshold=$(sed -n "s/^  threshold: //p" "$HH/config.yaml")"; echo "declared_ctx=$CTX"; echo "max_tokens=${INJECT_MAXTOK:+$INJECT_MAXTOK per request (proxy), config }$(sed -n "s/^  max_tokens: //p" "$HH/config.yaml")"; [ -n "$MAXTOK_SRC" ] && echo "max_tokens_source=$MAXTOK_SRC"; echo "server_ctx_per_slot=$SERVED"; echo "task=$TASK"; [ -n "$SEED_DIR" ] && echo "seeded_from=$SEED_DIR"; echo "hermes=$(git -C "$DEMO_DIR/.hermes-agent" rev-parse --short HEAD 2>/dev/null)"; echo "hermes_home=$HH"; echo "workspace=$WORK"; echo "agent_browser=$( { [ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" --version; } 2>/dev/null || echo unpinned-npx)"; echo "started=$(date -u +%FT%TZ)"; } > "$RUN/run.txt"
 
 # 5. launch Hermes detached; the task text is read from a file so it never sits in argv. The pinned
 #    agent-browser (install_hermes.sh) goes first on PATH so Hermes does not fall back to npx.
