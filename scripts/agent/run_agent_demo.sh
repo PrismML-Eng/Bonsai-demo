@@ -261,6 +261,7 @@ fi
 #     EGL (Linux with the NVIDIA driver and libEGL, e.g. Debian/Ubuntu libegl1). Recorded in run.txt (browser_render=).
 #     Hermes adds --no-sandbox,--disable-dev-shm-usage itself only while AGENT_BROWSER_ARGS is unset (as root, in Docker,
 #     or where AppArmor restricts user namespaces), so setting the variable here repeats that check to keep them.
+case "${AGENT_BROWSER_RENDER:-default}" in gpu|default) ;; *) echo "ABORT: AGENT_BROWSER_RENDER must be gpu or default (got '$AGENT_BROWSER_RENDER')"; exit 1 ;; esac
 if [ "${AGENT_BROWSER_RENDER:-default}" = gpu ]; then
   if [ -z "${AGENT_BROWSER_ARGS:-}" ] && { { [ "$(id -u)" = 0 ] && [ "${AGENT_SANDBOX_USER:-0}" != 1 ]; } || [ -f /.dockerenv ] \
        || [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; }; then
