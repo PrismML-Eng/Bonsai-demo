@@ -107,6 +107,30 @@ if _ikw:
     except Exception as e:
         sys.stderr.write("logproxy: bad INJECT_TEMPLATE_KWARGS (%r)\n" % (e,))
 
+# Inline images (data:image/... URLs, e.g. screenshots sent to a vision-capable main model) are logged by reference: each
+# distinct image is written once to <transcript dir>/wire_images/<sha256[:20]>.<ext> and the logged copy carries
+# "wireimg:<file>". Every later request repeats the whole history, so logging the base64 inline would grow the
+# transcript by every earlier image on every turn. The forwarded request is unchanged.
+import hashlib as _hl, base64 as _b64
+def _log_images(obj, out_dir, cnt):
+    if isinstance(obj, str):
+        if obj.startswith("data:image/") and ";base64," in obj:
+            head, data = obj.split(",", 1)
+            ext = head[len("data:image/"):].split(";")[0].replace("jpeg", "jpg") or "img"
+            h = _hl.sha256(data.encode()).hexdigest()[:20]; fn = "%s.%s" % (h, ext)
+            fp = os.path.join(out_dir, fn); cnt[0] += 1
+            if not os.path.exists(fp):
+                try:
+                    os.makedirs(out_dir, exist_ok=True)
+                    with open(fp + ".tmp", "wb") as f: f.write(_b64.b64decode(data))
+                    os.replace(fp + ".tmp", fp)
+                except Exception as e: sys.stderr.write("wireimg write failed: %r\n" % (e,))
+            return "wireimg:" + fn
+        return obj
+    if isinstance(obj, list): return [_log_images(x, out_dir, cnt) for x in obj]
+    if isinstance(obj, dict): return {k: _log_images(v, out_dir, cnt) for k, v in obj.items()}
+    return obj
+
 class H(BaseHTTPRequestHandler):
     protocol_version="HTTP/1.1"
     def log_message(self,*a): pass
@@ -251,12 +275,14 @@ class H(BaseHTTPRequestHandler):
                         _ids=[tc.get("id") for tc in (msg.get("tool_calls") or []) if tc.get("id")]
                         for _i in _ids: _REASON_ID[_i]=msg.get("reasoning_content") or ""
                         if not _ids: _REASON.setdefault(_rkey(msg),[]).append(msg.get("reasoning_content") or "")
+                    _nimg=[0]; _lm=rq.get("messages")
+                    if b"data:image/" in body: _lm=_log_images(_lm, os.path.join(os.path.dirname(os.path.abspath(OUT)),"wire_images"), _nimg)
                     rec={"ts":time.time(),"turn":TURN[0],"model":rq.get("model"),
                          "n_messages":len(rq.get("messages") or []),"has_tools":bool(rq.get("tools")),
                          "sampling":{k:rq.get(k) for k in ("temperature","top_p","top_k","min_p","max_tokens","stream","presence_penalty","frequency_penalty","repeat_penalty","repeat_last_n","reasoning_effort","reasoning","seed") if k in rq},
                          "chat_template_kwargs":rq.get("chat_template_kwargs"),
                          "usage":usage,"finish_reason":finish,"streamed":streamed,
-                         "messages":rq.get("messages"),"tools":rq.get("tools"),"response_message":msg,"upstream":getattr(self,"_upstream",None),"provider":globals().get("_LAST_PROVIDER"),"preserve_reasoning":getattr(self,"_preserve",None),"resample":getattr(self,"_resample",None)}
+                         "messages":_lm,"n_images":_nimg[0],"tools":rq.get("tools"),"response_message":msg,"upstream":getattr(self,"_upstream",None),"provider":globals().get("_LAST_PROVIDER"),"preserve_reasoning":getattr(self,"_preserve",None),"resample":getattr(self,"_resample",None)}
                     with open(OUT,"a",encoding="utf-8") as f: f.write(json.dumps(rec,ensure_ascii=False)+"\n")
                 except Exception: pass
     def do_POST(self): self._proxy("POST")
