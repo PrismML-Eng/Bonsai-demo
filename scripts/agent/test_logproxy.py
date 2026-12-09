@@ -137,10 +137,8 @@ class LogProxyTests(unittest.TestCase):
         )
 
     def _assert_restored_on_immediate_next_request(self, last_delta, assistant, follow_up):
-        """The proxy stores a reply's reasoning after relaying the stream. A long turn (tens of
-        thousands of tokens) takes seconds to parse, and the client can send its next request
-        before the store lands; the lookup must wait for it instead of reporting the turn as
-        missing. The slow parse is simulated with a 1 s delay."""
+        """Relay one reply whose last chunk is last_delta, with the store delayed 1 s, then send
+        [assistant, follow_up] at once and check the reply's reasoning is re-inserted."""
         deltas = [{"reasoning_content": "step %d. " % i} for i in range(100)]
         deltas.append(last_delta)
         reasoning = "".join(d["reasoning_content"] for d in deltas[:-1])
