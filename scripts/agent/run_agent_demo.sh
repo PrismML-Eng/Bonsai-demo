@@ -33,6 +33,8 @@
 #   AGENT_RESEED     1 (default) = with AGENT_TRACE=1 the proxy gives a request that the patched Hermes marks as an
 #                    empty-reply resample (header X-Agent-Resample) a different seed, so the resample can differ;
 #                    unmarked requests always keep their seed; 0 = off
+#   AGENT_SANDBOX_USER  1 = (Linux, root only) run Hermes and every tool it calls as a fresh unprivileged user for
+#                    this run; see "4b" below. AGENT_SANDBOX_BROWSER_DIRS lists browser installs to link into its home.
 #
 # The working directory path, model id and skill list are part of the system prompt Hermes builds.
 # The workspace is portable rather than tied to the recording machine. The run name, model alias
@@ -228,6 +230,46 @@ WORK="$WORK_PARENT/workspace"; mkdir "$WORK"; ln -s "$WORK" "$RUN/workspace"
 cp "$TASK" "$WORK/TASK.md"
 { echo "model=$MODEL"; echo "upstream=$UP"; echo "base_url=$BASE"; echo "trace=$TRACE"; echo "preserve_reasoning=$PRESERVE"; echo "hermes_empty_recovery=${HERMES_EMPTY_RECOVERY:-off}"; echo "hermes_cut_recovery=$([ "${HERMES_PRISM_CUT_RECOVERY:-}" = 1 ] && echo on || echo off)"; echo "reseed_repeats=$([ "$TRACE" = 1 ] && [ "${AGENT_RESEED:-1}" != 0 ] && echo on || echo off)"; echo "seed=${SEED:-none} ($([ "$TRACE" = 1 ] && echo injected-per-request || echo server -s))"; echo "inject=$INJECT"; echo "config=$(basename "$CFG")"; echo "vision=$VISION"; echo "image_input_mode=$IMG_MODE"; echo "max_turns=$(sed -n "s/^  max_turns: \([0-9]*\).*/\1/p" "$HH/config.yaml")"; echo "compaction_threshold=$(sed -n "s/^  threshold: //p" "$HH/config.yaml")"; echo "declared_ctx=$CTX"; echo "max_tokens=${INJECT_MAXTOK:+$INJECT_MAXTOK per request (proxy), config }$(sed -n "s/^  max_tokens: //p" "$HH/config.yaml")"; [ -n "$MAXTOK_SRC" ] && echo "max_tokens_source=$MAXTOK_SRC"; echo "server_ctx_per_slot=$SERVED"; echo "task=$TASK"; [ -n "$SEED_DIR" ] && echo "seeded_from=$SEED_DIR"; echo "hermes=$(git -C "$DEMO_DIR/.hermes-agent" rev-parse --short HEAD 2>/dev/null)"; echo "hermes_home=$HH"; echo "workspace=$WORK"; echo "agent_browser=$( { [ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" --version; } 2>/dev/null || echo unpinned-npx)"; echo "started=$(date -u +%FT%TZ)"; } > "$RUN/run.txt"
 
+# 4b. Optional sandbox (AGENT_SANDBOX_USER=1; Linux, run as root). The agent runs shell commands with --yolo, and as root
+#     a command such as `rm -rf` outside the workspace can damage the host or this checkout. With the sandbox, Hermes and
+#     every tool it runs (terminal, code, files, browser) run as a fresh per-run user (uid 61000-64999, own group, no
+#     supplementary groups, no capabilities). Users are never removed: removing one would free its uid for reuse, and the
+#     next user with that uid would own the old run's workspace. When the range is used up the launch aborts with a
+#     message; remove old bagentNNNNN users (userdel) together with their runs' workspaces to free uids. It can write only its workspace, its Hermes home, its own HOME, the two
+#     recovery logs, /tmp and /dev/shm; the run dir, wire.jsonl and the proxy stay owned by root. The demo checkout and
+#     the Hermes venv must be readable by other users. Browsers installed for root (agent-browser, Playwright) usually
+#     live in root's private home: move or copy them to a readable place and list them in AGENT_SANDBOX_BROWSER_DIRS as
+#     <dir>=<path under the user's HOME> pairs (default: /opt/agent-browser-browsers=.agent-browser/browsers and
+#     /opt/ms-playwright=.cache/ms-playwright, each linked only if it exists).
+#     /tmp stays shared (a private mount namespace needs CAP_SYS_ADMIN, which containers usually lack), and /tmp is sticky:
+#     a file another sandbox user created there cannot be replaced, so an agent writing a fixed name such as
+#     /tmp/game.js would hit "Permission denied" on a leftover from an earlier run. So, before each launch, entries in
+#     /tmp and /dev/shm owned by sandbox users (uid 61000-64999) with no running process are removed, and the run's
+#     TMPDIR/TMP/TEMP point into its own HOME. Two runs alive at once can still collide on the same fixed /tmp name.
+RUNAS=()
+if [ "${AGENT_SANDBOX_USER:-0}" = 1 ]; then
+  [ "$(uname -s)" = Linux ] && [ "$(id -u)" = 0 ] || { echo "ABORT: AGENT_SANDBOX_USER=1 needs Linux and root"; exit 6; }
+  for c in useradd setpriv flock getent pgrep; do command -v $c >/dev/null || { echo "ABORT: AGENT_SANDBOX_USER=1 needs $c"; exit 6; }; done
+  for u in $(find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid +60999 -uid -65000 -printf '%U\n' 2>/dev/null | sort -u); do
+    pgrep -u "$u" >/dev/null && continue   # that run is still alive
+    find /tmp /dev/shm -mindepth 1 -maxdepth 1 -uid "$u" -exec rm -rf -- {} + 2>/dev/null || true; done
+  LOCKD=/run; [ -d $LOCKD ] && [ -w $LOCKD ] || LOCKD=/var/lock   # root-only dir: a sandbox user cannot plant a symlink there
+  SBU=$( ( flock 9; for u in $(seq 61000 64999); do getent passwd $u >/dev/null || getent group $u >/dev/null || { useradd -M -U -u $u -d "/home/bagent$u" -s /bin/bash "bagent$u" >/dev/null 2>&1 && echo $u && break; }; done ) 9>>"$LOCKD/bonsai_agent_useradd.lock" ) || SBU=
+  [ -n "$SBU" ] || { echo "ABORT: could not create a sandbox user (uids 61000-64999 used up, or useradd failed)"; exit 6; }
+  # HOME lives outside the run dir, so archiving a run does not follow the browser links into the browser installs
+  UHOME="/home/bagent$SBU"; mkdir -p "$UHOME/tmp"
+  for pair in ${AGENT_SANDBOX_BROWSER_DIRS:-/opt/agent-browser-browsers=.agent-browser/browsers /opt/ms-playwright=.cache/ms-playwright}; do
+    src=${pair%%=*}; dst="$UHOME/${pair#*=}"; [ -d "$src" ] || continue; mkdir -p "$(dirname "$dst")"; ln -s "$src" "$dst"; done
+  touch "$RUN/empty_recovery.jsonl" "$RUN/cut_recovery.jsonl"
+  chown -R "$SBU:$SBU" "$HH" "$UHOME" "$WORK" "$RUN/empty_recovery.jsonl" "$RUN/cut_recovery.jsonl"
+  chmod 700 "$WORK" "$UHOME" "$HH"
+  # the run dir (wire.jsonl, logs) and the workspace parent stay root-owned; only root and this run's own group can
+  # enter them, so another run's sandbox user cannot read this run's transcript, config or game
+  chgrp "$SBU" "$RUN" "$HR/$NAME" "$WORK_PARENT"; chmod 750 "$RUN" "$HR/$NAME" "$WORK_PARENT"
+  RUNAS=(setpriv --reuid="$SBU" --regid="$SBU" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs env HOME="$UHOME" USER="bagent$SBU" LOGNAME="bagent$SBU" TMPDIR="$UHOME/tmp" TMP="$UHOME/tmp" TEMP="$UHOME/tmp")
+  echo "sandbox_user=bagent$SBU uid=$SBU home=$UHOME" >> "$RUN/run.txt"
+fi
+
 # 5. launch Hermes detached; the task text is read from a file so it never sits in argv. The pinned
 #    agent-browser (install_hermes.sh) goes first on PATH so Hermes does not fall back to npx.
 [ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && export PATH="$DEMO_DIR/.agent-browser/node_modules/.bin:$PATH"
@@ -254,7 +296,7 @@ cd "$WORK"
   echo "logproxy_sha256=$( { command -v sha256sum >/dev/null && sha256sum "$A/logproxy.py" || shasum -a 256 "$A/logproxy.py"; } | cut -d' ' -f1)"; } >> "$RUN/run.txt"
 HERMES_HOME="$HH" HERMES_EMPTY_RECOVERY_LOG="$RUN/empty_recovery.jsonl" HERMES_PRISM_CUT_RECOVERY_LOG="$RUN/cut_recovery.jsonl" \
   "$VENV/bin/python" "$A/daemonize.py" "$RUN/hermes.pid" "$RUN/stdout.log" "$RUN/stderr.log" \
-  "$VENV/bin/python" "$A/hermes_z.py" "$WORK/TASK.md" -m "$MODEL" --provider custom -t file,terminal,coding,web,search,browser --yolo --cli
+  ${RUNAS[@]+"${RUNAS[@]}"} "$VENV/bin/python" "$A/hermes_z.py" "$WORK/TASK.md" -m "$MODEL" --provider custom -t file,terminal,coding,web,search,browser --yolo --cli
 # daemonize.py returns before Hermes execs: wait for the pid file, then require the process to survive a few seconds
 HPID=""; for _ in $(seq 1 50); do [ -s "$RUN/hermes.pid" ] && HPID=$(cat "$RUN/hermes.pid") && break; sleep 0.2; done
 sleep 4
