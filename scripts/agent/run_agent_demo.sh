@@ -78,7 +78,7 @@ RUN="$DEMO_DIR/agent-runs/$NAME"; { [ -e "$RUN" ] || [ -L "$RUN" ]; } && { echo 
 # Validate all input paths before starting a proxy or creating run state.
 [ -f "$TASK" ] && [ -r "$TASK" ] || { echo "ABORT: task is not a readable file: $TASK"; exit 1; }
 [ -f "$CFG" ] && [ -r "$CFG" ] || { echo "ABORT: config is not a readable file: $CFG"; exit 1; }
-[ -z "$SEED_DIR" ] || [ -d "$SEED_DIR" ] || { echo "ABORT: previous workspace is missing: $SEED_DIR"; exit 1; }
+[ -z "$SEED_DIR" ] || [ -d "$SEED_DIR" ] || { [ "$MODE" = feedback ] && echo "ABORT: previous workspace is missing: $SEED_DIR" || echo "ABORT: seed directory (AGENT_SEED_DIR) is missing: $SEED_DIR"; exit 1; }
 [ -z "${AGENT_COMPACT_THRESHOLD:-}" ] || [[ "$AGENT_COMPACT_THRESHOLD" =~ ^(0?\.[0-9]+|1(\.0*)?)$ ]] || { echo "ABORT: AGENT_COMPACT_THRESHOLD must be a number in (0, 1]"; exit 1; }
 [ -z "${AGENT_MAX_TURNS:-}" ] || [[ "$AGENT_MAX_TURNS" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "ABORT: AGENT_MAX_TURNS must be a positive integer"; exit 1; }
 # macOS: the per-user temp dir resolves under /private/var/, where Hermes's file tools refuse to write, so use /tmp there
@@ -217,7 +217,7 @@ import sys, yaml
 from agent.image_routing import decide_image_input_mode
 c = yaml.safe_load(open(sys.argv[1])); m = c.get("model") or {}
 print(decide_image_input_mode(m.get("provider") or "custom", m.get("default") or sys.argv[2], c))' "$HH/config.yaml" "$MODEL" 2>/dev/null | tail -1) || IMG_MODE=unknown
-case "$VISION:$IMG_MODE" in screenshot:native|caption:text) ;; *) echo "ABORT: AGENT_VISION=$VISION but Hermes resolves image_input_mode=$IMG_MODE"; exit 1 ;; esac
+case "$VISION:$IMG_MODE" in screenshot:native|caption:text) ;; *) echo "ABORT: AGENT_VISION=$VISION but Hermes resolves image_input_mode=${IMG_MODE:-(could not determine: decide_image_input_mode failed; check HERMES_REF)}"; exit 1 ;; esac
 
 # 4. Claim a fresh workspace atomically; never remove or reuse existing work.
 mkdir -p "$ROOT"
