@@ -26,6 +26,8 @@
 #   AGENT_SERVED_CTX per-request context the server allows (default: llama-server /props, or vLLM's max_model_len)
 #   AGENT_WORKSPACE_ROOT  absolute workspace root (default: bonsai-agent under the system temp directory)
 #   AGENT_HOME_ROOT  where the run's private HERMES_HOME is created (default: agent-runs/, i.e. <run>/home)
+#   AGENT_BROWSER_RENDER  gpu = (Linux + NVIDIA) WebGL in the agent's headless browser on the GPU via ANGLE/EGL;
+#                    default = the browser's own choice (software rendering when headless). See "Browser rendering" below.
 #   AGENT_MAX_TURNS  tool-call limit written into the run's Hermes config (default: game 150 from its config, others 90)
 #   AGENT_COMPACT_THRESHOLD  compression.threshold written into the run's Hermes config (default: the config file's)
 #   AGENT_RESEED     1 (default) = with AGENT_TRACE=1 the proxy gives a request that the patched Hermes marks as an
@@ -229,6 +231,23 @@ cp "$TASK" "$WORK/TASK.md"
 # 5. launch Hermes detached; the task text is read from a file so it never sits in argv. The pinned
 #    agent-browser (install_hermes.sh) goes first on PATH so Hermes does not fall back to npx.
 [ -x "$DEMO_DIR/.agent-browser/node_modules/.bin/agent-browser" ] && export PATH="$DEMO_DIR/.agent-browser/node_modules/.bin:$PATH"
+# Browser rendering (AGENT_BROWSER_RENDER). A headless Chrome falls back to software WebGL (SwiftShader); 3D games the
+#     agent tests in the browser then run at a few frames per second and take several CPU cores each, which slows its
+#     play-testing and, with several runs per machine, starves the CPU. gpu = render WebGL on the GPU through ANGLE over
+#     EGL (Linux with the NVIDIA driver and libEGL, e.g. Debian/Ubuntu libegl1). Recorded in run.txt (browser_render=).
+#     Hermes adds --no-sandbox,--disable-dev-shm-usage itself only while AGENT_BROWSER_ARGS is unset (as root, in Docker,
+#     or where AppArmor restricts user namespaces), so setting the variable here repeats that check to keep them.
+case "${AGENT_BROWSER_RENDER:-default}" in gpu|default) ;; *) echo "ABORT: AGENT_BROWSER_RENDER must be gpu or default (got '$AGENT_BROWSER_RENDER')"; exit 1 ;; esac
+if [ "${AGENT_BROWSER_RENDER:-default}" = gpu ]; then
+  if [ -z "${AGENT_BROWSER_ARGS:-}" ] && { { [ "$(id -u)" = 0 ] && [ "${AGENT_SANDBOX_USER:-0}" != 1 ]; } || [ -f /.dockerenv ] \
+       || [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; }; then
+    AGENT_BROWSER_ARGS="--no-sandbox,--disable-dev-shm-usage"
+  fi
+  export AGENT_BROWSER_ARGS="${AGENT_BROWSER_ARGS:+$AGENT_BROWSER_ARGS,}--use-angle=gl-egl,--enable-gpu,--ignore-gpu-blocklist"
+  echo "browser_render=gpu args=$AGENT_BROWSER_ARGS" >> "$RUN/run.txt"
+else
+  echo "browser_render=default" >> "$RUN/run.txt"
+fi
 cd "$WORK"
 # Harness version, so runs can later be filtered by the exact runner/proxy they used.
 { echo "harness_git=$(git -C "$DEMO_DIR" describe --always --dirty --abbrev=12 2>/dev/null || echo unknown)"
