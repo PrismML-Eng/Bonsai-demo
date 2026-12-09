@@ -121,19 +121,28 @@ class LogProxyTests(unittest.TestCase):
             "type": "function",
             "function": {"name": "write_file", "arguments": "{}"},
         }
-        deltas = [{"reasoning_content": "step %d. " % i} for i in range(100)]
-        deltas.append(
-            {
-                "tool_calls": [
-                    {
-                        "index": 0,
-                        "id": call["id"],
-                        "type": "function",
-                        "function": {"name": "write_file", "arguments": "{}"},
-                    }
-                ]
-            }
+        self._assert_restored_on_immediate_next_request(
+            {"tool_calls": [dict(call, index=0)]},
+            {"role": "assistant", "tool_calls": [call]},
+            {"role": "tool", "tool_call_id": call["id"], "content": "written"},
         )
+
+    def test_text_reply_reasoning_restored_on_immediate_next_request(self):
+        """Same race for a reply without tool calls (it ended in text, or was cut off): it is
+        stored under its text, and the client's next request follows at once."""
+        self._assert_restored_on_immediate_next_request(
+            {"content": "The game is done."},
+            {"role": "assistant", "content": "The game is done."},
+            {"role": "user", "content": "Keep improving it."},
+        )
+
+    def _assert_restored_on_immediate_next_request(self, last_delta, assistant, follow_up):
+        """The proxy stores a reply's reasoning after relaying the stream. A long turn (tens of
+        thousands of tokens) takes seconds to parse, and the client can send its next request
+        before the store lands; the lookup must wait for it instead of reporting the turn as
+        missing. The slow parse is simulated with a 1 s delay."""
+        deltas = [{"reasoning_content": "step %d. " % i} for i in range(100)]
+        deltas.append(last_delta)
         reasoning = "".join(d["reasoning_content"] for d in deltas[:-1])
         stream = (
             "".join(
@@ -183,12 +192,8 @@ class LogProxyTests(unittest.TestCase):
                         (
                             messages
                             + [
-                                {"role": "assistant", "tool_calls": [call]},
-                                {
-                                    "role": "tool",
-                                    "tool_call_id": call["id"],
-                                    "content": "written",
-                                },
+                                assistant,
+                                follow_up,
                             ],
                             False,
                         ),

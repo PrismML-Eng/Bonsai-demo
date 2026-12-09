@@ -67,7 +67,8 @@ _REASON_ID = {}   # tool-call id -> reasoning
 # A reply is relayed to the client first and parsed/stored in the handler's finally block. A long streamed turn (tens of
 # thousands of tokens) takes seconds to parse, and the client can run a fast tool (e.g. write_file) and send its next
 # request before the store lands, so that turn's reasoning was reported missing for one request. Tool-bearing requests in
-# flight are counted; a lookup that misses waits until the id appears or none are in flight (REPLAY_WAIT_S in total per request).
+# flight are counted; a lookup that misses waits until the entry appears or none are in flight (REPLAY_WAIT_S in total per
+# request). This holds for both kinds of entry: tool-call ids, and the text key of a reply that ended without tool calls.
 import threading as _th
 _PEND_CV = _th.Condition(); _PEND = [0]
 REPLAY_WAIT_S = float(os.environ.get("REPLAY_WAIT_S", "120"))
@@ -83,6 +84,16 @@ def _lookup_reason(ids, end):
         while True:
             r = next((_REASON_ID[i] for i in ids if i in _REASON_ID), None)
             if r is not None or _PEND[0] <= 0: return r
+            left = end - time.time()
+            if left <= 0: return None
+            _PEND_CV.wait(left)
+def _lookup_text(k, n, end):
+    """The n-th stored reasoning for a message without tool-call ids (a reply that ended in text or was cut off).
+    The client sends its next request right after such a reply, so it races the store the same way; same wait."""
+    with _PEND_CV:
+        while True:
+            l = _REASON.get(k) or []
+            if n < len(l) or _PEND[0] <= 0: return l[n] if n < len(l) else None
             left = end - time.time()
             if left <= 0: return None
             _PEND_CV.wait(left)
@@ -217,8 +228,7 @@ class H(BaseHTTPRequestHandler):
                         continue
                     _k=_rkey(_m); _n=_seen.get(_k,0); _seen[_k]=_n+1
                     if _m.get("reasoning_content"): continue
-                    _l=_REASON.get(_k) or []
-                    _r=_l[_n] if _n<len(_l) else None
+                    _r=_lookup_text(_k, _n, _deadline)
                     if _r: _m["reasoning_content"]=_r; _hit+=1
                     else: _miss+=1
                 self._preserve={"reinserted":_hit,"missing":_miss,**({"cut_turns":_cut,"cut_reinserted":_cut_in} if _cut else {})}
