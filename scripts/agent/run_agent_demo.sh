@@ -6,6 +6,7 @@
 #   ./scripts/agent/run_agent_demo.sh task <task.md> [name]        # any brief of your own
 #
 # Environment:
+#   AGENT_SEED_DIR   game mode: starter files copied into the workspace before the run (default: none)
 #   AGENT_UPSTREAM   host:port of llama-server            (default 127.0.0.1:8080)
 #   AGENT_MODEL      model id to send / expect             (default: first id from /v1/models)
 #   AGENT_TRACE      1 = put scripts/agent/logproxy.py between Hermes and the server: records every request
@@ -49,7 +50,7 @@ case "$MODE" in
   feedback) PREV=${2:?previous run dir}; TASK=${3:?feedback .md}; NAME=${4:-$(basename "$PREV")_fb}; SEED_DIR="$PREV/workspace"; CFG_DEFAULT=hermes-config-feedback.yaml ;;
   task)     TASK=${2:?task .md}; NAME=${3:-task_$(date +%Y%m%dT%H%M%S)}; SEED_DIR=""; CFG_DEFAULT=hermes-config-round0.yaml ;;
   game)     G=${2:?game name, one of: $(ls "$DEMO_DIR/demos/games" | grep -v README | tr '\n' ' ')}; TASK="$DEMO_DIR/demos/games/$G/prompt.md"
-            NAME=${3:-${G}_$(date +%Y%m%dT%H%M%S)}; SEED_DIR=""; CFG_DEFAULT=hermes-config-games.yaml
+            NAME=${3:-${G}_$(date +%Y%m%dT%H%M%S)}; SEED_DIR="${AGENT_SEED_DIR:-}"; CFG_DEFAULT=hermes-config-games.yaml
             # the game setting: 262144 context, reasoning kept across turns (needs the proxy), xhigh, empty-reply
             # resample and cut tool-call recovery (patched Hermes). Each can be overridden with the variable named here;
             # demos/games/README.md lists the overrides that reproduce the settings of each published game.
