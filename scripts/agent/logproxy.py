@@ -8,7 +8,7 @@ generation), and logs in a finally block so a client disconnect still produces a
 
 Usage: logproxy.py <listen_port> <upstream_host> <upstream_port> <out.jsonl>
 """
-import http.client, json, os, random, sys, time, urllib.request, urllib.error
+import http.client, json, os, random, sys, threading, time, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LISTEN=int(sys.argv[1]); UHOST=sys.argv[2]; UPORT=int(sys.argv[3]); OUT=sys.argv[4]
 TURN=[0]
@@ -162,8 +162,9 @@ def _log_images(obj, out_dir, cnt):
                 try:
                     raw = _b64.b64decode(m.group(2), validate=False)
                     os.makedirs(out_dir, exist_ok=True)
-                    with open(fp + ".tmp", "wb") as f: f.write(raw)
-                    os.replace(fp + ".tmp", fp)
+                    tmp = "%s.tmp.%d" % (fp, threading.get_ident())   # per thread: two requests may save the same new image
+                    with open(tmp, "wb") as f: f.write(raw)
+                    os.replace(tmp, fp)
                 except (OSError, ValueError, _ba.Error) as e:
                     sys.stderr.write("wireimg write failed, logging the image inline: %r\n" % (e,))
                     return obj
