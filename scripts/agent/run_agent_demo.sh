@@ -216,7 +216,7 @@ IMG_MODE=$(HERMES_HOME="$HH" "$VENV/bin/python" -c '
 import sys, yaml
 from agent.image_routing import decide_image_input_mode
 c = yaml.safe_load(open(sys.argv[1])); m = c.get("model") or {}
-print(decide_image_input_mode(m.get("provider") or "custom", m.get("default") or sys.argv[2], c))' "$HH/config.yaml" "$MODEL" 2>/dev/null | tail -1) || IMG_MODE=unknown
+print(decide_image_input_mode(m.get("provider") or "custom", m.get("default") or sys.argv[2], c))' "$HH/config.yaml" "$MODEL" 2>/dev/null | tail -1) || IMG_MODE=
 case "$VISION:$IMG_MODE" in screenshot:native|caption:text) ;; *) echo "ABORT: AGENT_VISION=$VISION but Hermes resolves image_input_mode=${IMG_MODE:-(could not determine: decide_image_input_mode failed; check HERMES_REF)}"; exit 1 ;; esac
 
 # 4. Claim a fresh workspace atomically; never remove or reuse existing work.
