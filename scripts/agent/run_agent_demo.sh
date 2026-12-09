@@ -218,8 +218,11 @@ if [ "${AGENT_SANDBOX_USER:-0}" = 1 ]; then
     src=${pair%%=*}; dst="$UHOME/${pair#*=}"; [ -d "$src" ] || continue; mkdir -p "$(dirname "$dst")"; ln -s "$src" "$dst"; done
   touch "$RUN/empty_recovery.jsonl" "$RUN/cut_recovery.jsonl"
   chown -R "$SBU:$SBU" "$HH" "$UHOME" "$WORK" "$RUN/empty_recovery.jsonl" "$RUN/cut_recovery.jsonl"
-  chmod 700 "$WORK" "$UHOME"
-  RUNAS=(setpriv --reuid="$SBU" --regid="$SBU" --clear-groups --inh-caps=-all --bounding-set=-all env HOME="$UHOME" USER="bagent$SBU" LOGNAME="bagent$SBU" TMPDIR="$UHOME/tmp" TMP="$UHOME/tmp" TEMP="$UHOME/tmp")
+  chmod 700 "$WORK" "$UHOME" "$HH"
+  # the run dir (wire.jsonl, logs) and the workspace parent stay root-owned; only root and this run's own group can
+  # enter them, so another run's sandbox user cannot read this run's transcript, config or game
+  chgrp "$SBU" "$RUN" "$HR/$NAME" "$WORK_PARENT"; chmod 750 "$RUN" "$HR/$NAME" "$WORK_PARENT"
+  RUNAS=(setpriv --reuid="$SBU" --regid="$SBU" --clear-groups --inh-caps=-all --bounding-set=-all --no-new-privs env HOME="$UHOME" USER="bagent$SBU" LOGNAME="bagent$SBU" TMPDIR="$UHOME/tmp" TMP="$UHOME/tmp" TEMP="$UHOME/tmp")
   echo "sandbox_user=bagent$SBU uid=$SBU home=$UHOME" >> "$RUN/run.txt"
 fi
 
