@@ -64,6 +64,39 @@ UPSTREAM_URL = os.environ.get("UPSTREAM_URL")
 PRESERVE_REASONING = os.environ.get("PRESERVE_REASONING", "0") == "1"
 _REASON = {}      # text key -> [reasoning, ...] in response order (messages without tool-call ids)
 _REASON_ID = {}   # tool-call id -> reasoning
+# A reply is relayed to the client first and parsed/stored in the handler's finally block. A long streamed turn (tens of
+# thousands of tokens) takes seconds to parse, and the client can run a fast tool (e.g. write_file) and send its next
+# request before the store lands, so that turn's reasoning was reported missing for one request. Tool-bearing requests in
+# flight are counted; a lookup that misses waits until the entry appears or none are in flight (REPLAY_WAIT_S in total per
+# request). This holds for both kinds of entry: tool-call ids, and the text key of a reply that ended without tool calls.
+import threading as _th
+_PEND_CV = _th.Condition(); _PEND = [0]
+REPLAY_WAIT_S = float(os.environ.get("REPLAY_WAIT_S", "120"))
+def _pend_add(h):
+    with _PEND_CV: _PEND[0] += 1
+    h._pend = True
+def _pend_done(h):
+    if getattr(h, "_pend", False):
+        h._pend = False
+        with _PEND_CV: _PEND[0] -= 1; _PEND_CV.notify_all()
+def _lookup_reason(ids, end):
+    with _PEND_CV:
+        while True:
+            r = next((_REASON_ID[i] for i in ids if i in _REASON_ID), None)
+            if r is not None or _PEND[0] <= 0: return r
+            left = end - time.time()
+            if left <= 0: return None
+            _PEND_CV.wait(left)
+def _lookup_text(k, n, end):
+    """The n-th stored reasoning for a message without tool-call ids (a reply that ended in text or was cut off).
+    The client sends its next request right after such a reply, so it races the store the same way; same wait."""
+    with _PEND_CV:
+        while True:
+            l = _REASON.get(k) or []
+            if n < len(l) or _PEND[0] <= 0: return l[n] if n < len(l) else None
+            left = end - time.time()
+            if left <= 0: return None
+            _PEND_CV.wait(left)
 def _rkey(msg):
     calls = []
     for tc in (msg.get("tool_calls") or []):
@@ -184,20 +217,19 @@ class H(BaseHTTPRequestHandler):
                 sys.stderr.write("cut-turn handling failed: %r\n"%(_e,))
         if PRESERVE_REASONING and body and self.path.endswith("/chat/completions"):
             try:
-                _rq=json.loads(body); _hit=0; _miss=0; _seen={}
+                _rq=json.loads(body); _hit=0; _miss=0; _seen={}; _deadline=time.time()+REPLAY_WAIT_S   # one wait budget per request
                 for _i,_m in enumerate(_rq.get("messages") or []):
                     if _m.get("role")!="assistant" or _i in _cut_idx: continue
                     _ids=[tc.get("id") for tc in (_m.get("tool_calls") or []) if tc.get("id")]
                     if _ids:
                         if _m.get("reasoning_content"): continue
-                        _r=next((_REASON_ID[i] for i in _ids if i in _REASON_ID), None)
+                        _r=_lookup_reason(_ids, _deadline)
                         if _r: _m["reasoning_content"]=_r; _hit+=1
                         else: _miss+=1
                         continue
                     _k=_rkey(_m); _n=_seen.get(_k,0); _seen[_k]=_n+1
                     if _m.get("reasoning_content"): continue
-                    _l=_REASON.get(_k) or []
-                    _r=_l[_n] if _n<len(_l) else None
+                    _r=_lookup_text(_k, _n, _deadline)
                     if _r: _m["reasoning_content"]=_r; _hit+=1
                     else: _miss+=1
                 self._preserve={"reinserted":_hit,"missing":_miss,**({"cut_turns":_cut,"cut_reinserted":_cut_in} if _cut else {})}
@@ -229,6 +261,8 @@ class H(BaseHTTPRequestHandler):
             url="http://%s:%d%s"%(_up[0],_up[1],self.path)
         _hdrs={k:v for k,v in self.headers.items() if k.lower() not in ("host","content-length","accept-encoding",RESAMPLE_HEADER.lower())}
         if UPSTREAM_KEY: _hdrs["Authorization"]="Bearer "+UPSTREAM_KEY
+        self._pend=False
+        if PRESERVE_REASONING and body and self.path.endswith("/chat/completions") and b'"tools"' in body: _pend_add(self)
         req=urllib.request.Request(url,data=body or None,method=method,headers=_hdrs)
         chunks=[]; self._sent=False
         try:
@@ -290,8 +324,10 @@ class H(BaseHTTPRequestHandler):
                     TURN[0]+=1
                     if PRESERVE_REASONING and isinstance(msg,dict) and rq.get("tools"):   # agent replies only; empty reasoning kept to hold the count
                         _ids=[tc.get("id") for tc in (msg.get("tool_calls") or []) if tc.get("id")]
-                        for _i in _ids: _REASON_ID[_i]=msg.get("reasoning_content") or ""
-                        if not _ids: _REASON.setdefault(_rkey(msg),[]).append(msg.get("reasoning_content") or "")
+                        with _PEND_CV:
+                            for _i in _ids: _REASON_ID[_i]=msg.get("reasoning_content") or ""
+                            if not _ids: _REASON.setdefault(_rkey(msg),[]).append(msg.get("reasoning_content") or "")
+                    _pend_done(self)
                     rec={"ts":time.time(),"turn":TURN[0],"model":rq.get("model"),
                          "n_messages":len(rq.get("messages") or []),"has_tools":bool(rq.get("tools")),
                          "sampling":{k:rq.get(k) for k in ("temperature","top_p","top_k","min_p","max_tokens","stream","presence_penalty","frequency_penalty","repeat_penalty","repeat_last_n","reasoning_effort","reasoning","seed") if k in rq},
@@ -300,7 +336,9 @@ class H(BaseHTTPRequestHandler):
                          "messages":_wire_messages(self,rq,body),"n_images":getattr(self,"_nimg",0),"tools":rq.get("tools"),"response_message":msg,"upstream":getattr(self,"_upstream",None),"provider":globals().get("_LAST_PROVIDER"),"preserve_reasoning":getattr(self,"_preserve",None),"resample":getattr(self,"_resample",None)}
                     with open(OUT,"a",encoding="utf-8") as f: f.write(json.dumps(rec,ensure_ascii=False)+"\n")
                 except Exception: pass
-    def do_POST(self): self._proxy("POST")
+    def do_POST(self):
+        try: self._proxy("POST")
+        finally: _pend_done(self)
     def do_GET(self): self._proxy("GET")
 
 if __name__=="__main__":
