@@ -138,7 +138,7 @@ cleanup(){ [ "$LAUNCHED" = 1 ] && return 0
   [ "$MADE_WORK" = 1 ] && [ -n "${WORK_PARENT:-}" ] && rm -rf -- "$WORK_PARENT" || true
   rm -rf -- "$RUN" || true; echo "launch failed; $RUN and the directories it created were removed" >&2; }
 trap cleanup EXIT
-curl -sf --max-time 10 "http://$UP/props" > "$RUN/server-props.json" || cp "$TMPM" "$RUN/server-props.json"   # vLLM has no /props: keep /v1/models
+curl -sf --max-time 10 "http://$UP/props" > "$RUN/server-props.json" || cp "$RUN/models.json" "$RUN/server-props.json"   # vLLM has no /props: keep /v1/models
 
 # 2. seed and (optionally) the wire proxy
 TRACE="${AGENT_TRACE:-0}"; SEED="${AGENT_SEED-42}"; EFFORT="${AGENT_EFFORT:-}"; PRESERVE="${AGENT_PRESERVE:-0}"
