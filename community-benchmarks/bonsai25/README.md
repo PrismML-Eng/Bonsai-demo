@@ -19,8 +19,8 @@ Benchmarks for [Ternary-Bonsai-2.5-27B](https://huggingface.co/prism-ml/Ternary-
 
 ## Other existing submissions
 
-- [RTX2050 4GB, Windows](cuda-rtx2050-4gb-windows.md): partial/offload configurations and memory constraints; its existing pp512/tg128 rows are indexed above with the original settings and build distinguished.
+- [RTX 2050 4 GB, Windows](cuda-rtx2050-4gb-windows.md): partial/offload configurations and memory constraints; its existing pp512/tg128 rows are indexed above with the original settings and build distinguished.
 
 ## How to submit
 
-Use the [llama.cpp family template](../bonsai2/TEMPLATE-llama-cpp.md), adapted to Bonsai2.5 model filenames, and name the report `<backend>-<hardware>-<os>.md` (lowercase and dashes). Plain `./setup.sh` currently selects Bonsai2.5; pin the runtime release, model filename and revision/hash for reproducibility. Include hardware/OS/driver/backend versions, all command overrides, means/variation and raw output. Note skipped/unsupported measurements. Add matching native pp512/tg128 rows here and in the [main index](../README.md#bonsai-25-27b). Keep serving, MTP, context, quality, vision, energy and loading experiments in separate labeled sections. Do not put unmatched lengths or partial/offload estimates into the native summary columns.
+Use the [llama.cpp family template](../bonsai2/TEMPLATE-llama-cpp.md), adapted to Bonsai 2.5 model filenames, and name the report `<backend>-<hardware>-<os>.md` (lowercase and dashes). Plain `./setup.sh` currently selects Bonsai 2.5; pin the runtime release, model filename and revision/hash for reproducibility. Include hardware/OS/driver/backend versions, all command overrides, means/variation and raw output. Note skipped/unsupported measurements. Add matching native pp512/tg128 rows here and in the [main index](../README.md#bonsai-25-27b). Keep serving, MTP, context, quality, vision, energy and loading experiments in separate labeled sections. Do not put unmatched lengths or partial/offload estimates into the native summary columns.

@@ -6,9 +6,9 @@
   "cpu": "Intel Core i7-8700, 6 cores / 12 threads, base 3.20 GHz, max advertised 4.60 GHz, AVX2; 6 benchmark threads",
   "ram_usable_bytes": 32505229312,
   "swap_bytes": 17179860992,
-  "gpu": "Intel Arc B580 12 GB, Battlemage G21, PCI ID8086:e20b, ASRock subsystem1849:6021",
+  "gpu": "Intel Arc B580 12 GB, Battlemage G21, PCI ID 8086:e20b, ASRock subsystem 1849:6021",
   "host_facing_pcie": "Gen3 x8; internal bridge/endpoint reporting Gen1 x1 is not the host link",
-  "os": "Ubuntu26.04.1 LTS x86_64",
+  "os": "Ubuntu 26.04.1 LTS x86_64",
   "kernel": "7.0.0-44-generic",
   "gpu_kernel_driver": "xe",
   "drivers": {
@@ -17,7 +17,7 @@
     "libze1": "1.28.2-2",
     "mesa-vulkan-drivers": "26.0.8-1ubuntu0.3"
   },
-  "compiler": "Intel oneAPI DPC++/C++2026.1.1 (2026.1.1.20260724)",
+  "compiler": "Intel oneAPI DPC++/C++ 2026.1.1 (2026.1.1.20260724)",
   "libraries": {
     "MKL": "2026.1",
     "oneTBB": "2023.1",
@@ -49,7 +49,7 @@
     "LLAMA_BUILD_TESTS": false,
     "LLAMA_CURL": false
   },
-  "tuning": "No power-limit or clock changes made by the experiment; existing sampled GPU clock bounds1200\u20132850MHz, no governor/RAM-speed inventory available",
+  "tuning": "No power-limit or clock changes made by the experiment; existing sampled GPU clock bounds 1200\u20132850 MHz, no governor/RAM-speed inventory available",
   "sanitization": "Private paths replaced with generic relative binary/model paths; private repository/host/service identifiers omitted. Native timing numbers, sample arrays and build/model fields are unchanged.",
   "executable_hashes": {
     "cpu-llama-bench": "0103ae8d64e6ea13953a45563b9ea0fee6a8cdb0aa8c4c3e93051b1462e8e8c8",
@@ -58,5 +58,61 @@
     "vulkan-llama-server": "0d6982a59b8dfa43c301e6d472dd1a8abd63ade7066e8e72fc636d00b5aec7d2",
     "sycl-llama-bench": "9a325488314986bc168472036bd0bf26c38f3b8d6129b1ad0c152f240348edff",
     "sycl-llama-server": "4fdb0120d6b434e0f7111636d3e89291685bddbb57b3ea5cac06413207b708d3"
+  },
+  "backend_library_sha256": {
+    "cpu": {
+      "libggml-base.so": "aba3ae69a23d961a55cc755f5ec2bff01189f22efb1c88c5a0b3f824d5085673",
+      "libggml-cpu-alderlake.so": "1478f2e4d1ed71e799a0ceec5f52786a1b3e77e488533e517cbeb773afb5dd8d",
+      "libggml-cpu-cannonlake.so": "ced02d18840c8c6ad9651245a974bf179deb4fccef4d99a6258b503f80c9e43a",
+      "libggml-cpu-cascadelake.so": "6cb0db08b7c9b1f9ebc4103b7e8c7702c94220585c7764f09ad9c612a7cb7fef",
+      "libggml-cpu-cooperlake.so": "160b45df801d50444d298dd80966cf819fe7a5178479c187892351e936109a72",
+      "libggml-cpu-haswell.so": "9c04de30a7606c7563f52676ccf58e24c1f54d30a7df82e320fac343c5e286b7",
+      "libggml-cpu-icelake.so": "f752ccbec4517c90df3a14922c6109844caf4c6502e7e00546a79157039eacda",
+      "libggml-cpu-ivybridge.so": "5021af03143f40d58b8257ca6e1c4aa3d1c08d33ec5a2fa5a03bf034438a0536",
+      "libggml-cpu-piledriver.so": "fd39e6cb912f1ada4438014b8ddb095c3430d011e2db81d95db6a99072568075",
+      "libggml-cpu-sandybridge.so": "667cec7ec52d80d9b76e144b1fd704d45ef84ce6e2df7f4f779bebff1cf9ce22",
+      "libggml-cpu-sapphirerapids.so": "b675cb7f5c524dd01a56106dc9efdb2c37cb5737a21d72fd3502e8129c58ef8a",
+      "libggml-cpu-skylakex.so": "0c58332b5b5a3c41a27dab7e06dc40817a52fd41d726cad6fe9d923da0938b85",
+      "libggml-cpu-sse42.so": "a0af26046d6a11787035ec87038a27f9a7b0395de95f6184a25215bdcd843f64",
+      "libggml-cpu-ssse3.so": "734e1105a7b0a05344ecee69c20ab32aa8c900224e62e5d038c31c7550b5b9bc",
+      "libggml-cpu-x64.so": "f613af6b83cf6fc93814e632a46aec54218c2da977544eb60d9a60e296a0a597",
+      "libggml-cpu-zen4.so": "c4f5b81ceeb84318771dca3c7136a6ee2f66540906424546608c223e11ad27e7",
+      "libggml-rpc.so": "b1668d681ea3af63e6e25e617211203887b0366aef36128bd98eb85d1e9ba9ec",
+      "libggml.so": "8643a58bb37af6fb153e2ea98b48efa227855725ee51c05f4ca76b9867956463"
+    },
+    "vulkan": {
+      "libggml-base.so": "aba3ae69a23d961a55cc755f5ec2bff01189f22efb1c88c5a0b3f824d5085673",
+      "libggml-cpu-alderlake.so": "1478f2e4d1ed71e799a0ceec5f52786a1b3e77e488533e517cbeb773afb5dd8d",
+      "libggml-cpu-cannonlake.so": "ced02d18840c8c6ad9651245a974bf179deb4fccef4d99a6258b503f80c9e43a",
+      "libggml-cpu-cascadelake.so": "6cb0db08b7c9b1f9ebc4103b7e8c7702c94220585c7764f09ad9c612a7cb7fef",
+      "libggml-cpu-cooperlake.so": "160b45df801d50444d298dd80966cf819fe7a5178479c187892351e936109a72",
+      "libggml-cpu-haswell.so": "9c04de30a7606c7563f52676ccf58e24c1f54d30a7df82e320fac343c5e286b7",
+      "libggml-cpu-icelake.so": "f752ccbec4517c90df3a14922c6109844caf4c6502e7e00546a79157039eacda",
+      "libggml-cpu-ivybridge.so": "5021af03143f40d58b8257ca6e1c4aa3d1c08d33ec5a2fa5a03bf034438a0536",
+      "libggml-cpu-piledriver.so": "fd39e6cb912f1ada4438014b8ddb095c3430d011e2db81d95db6a99072568075",
+      "libggml-cpu-sandybridge.so": "667cec7ec52d80d9b76e144b1fd704d45ef84ce6e2df7f4f779bebff1cf9ce22",
+      "libggml-cpu-sapphirerapids.so": "b675cb7f5c524dd01a56106dc9efdb2c37cb5737a21d72fd3502e8129c58ef8a",
+      "libggml-cpu-skylakex.so": "0c58332b5b5a3c41a27dab7e06dc40817a52fd41d726cad6fe9d923da0938b85",
+      "libggml-cpu-sse42.so": "a0af26046d6a11787035ec87038a27f9a7b0395de95f6184a25215bdcd843f64",
+      "libggml-cpu-ssse3.so": "734e1105a7b0a05344ecee69c20ab32aa8c900224e62e5d038c31c7550b5b9bc",
+      "libggml-cpu-x64.so": "f613af6b83cf6fc93814e632a46aec54218c2da977544eb60d9a60e296a0a597",
+      "libggml-cpu-zen4.so": "c4f5b81ceeb84318771dca3c7136a6ee2f66540906424546608c223e11ad27e7",
+      "libggml-rpc.so": "b1668d681ea3af63e6e25e617211203887b0366aef36128bd98eb85d1e9ba9ec",
+      "libggml-vulkan.so": "2232e6df43db866e116cc354f3f734dd97c763cb0b5c8411479f341c7e01abcd",
+      "libggml.so": "8643a58bb37af6fb153e2ea98b48efa227855725ee51c05f4ca76b9867956463"
+    },
+    "sycl": {
+      "libggml-base.so": "afae74a5fbe43c9663262845464d57442b88a41967f545937b49f39799c4db59",
+      "libggml-cpu.so": "29851a98d5f7b513921d4a114252e9f518e78fc24a8e5a9ea38ecb2060b9b85b",
+      "libggml-sycl.so": "366409437612fc67b0a5a5eab692565b469213441226733fabee56481b6bdc6a",
+      "libggml.so": "d0aa054bde3b3ee90d04df4be175a7ca728e43c0bca9813c164210e20d1da30b"
+    }
+  },
+  "backend_library_hash_provenance": {
+    "collected_utc": "2026-12-10",
+    "method": "sha256sum of the retained benchmark installation files, following library symlinks; no rebuild, model load or inference rerun.",
+    "scope": "CPU and Vulkan release directories and the local SYCL build bin directory. All shipped CPU variants are inventoried; this is not a per-tensor or dynamic-loader trace. These hashes were collected after the campaign, not recorded contemporaneously.",
+    "identity_check": "Retained llama-bench hashes match the original executable ledger for all three builds. Source HEAD remains the pinned runtime_commit, with clean git status.",
+    "shared_executable_note": "CPU and Vulkan llama-bench executables are identical; their dynamically loaded backend libraries identify the different capabilities."
   }
 }

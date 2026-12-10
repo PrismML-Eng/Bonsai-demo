@@ -2,7 +2,7 @@
 
 ## Summary
 
-Completed native `llama-bench` measurements, five timed repetitions per test, using PrismML release `prism-b12220-41c86f7`. CPU and Vulkan use release binaries; SYCL/XMX use an unmodified source build of that same released commit. XMX is an environment profile of the same binary, not speculative decoding.
+Completed native `llama-bench` measurements, five timed repetitions per test, using PrismML release `prism-b12220-41c86f7`. CPU and Vulkan use release binaries; SYCL/XMX use an unmodified source build of that same released commit. The explicit XMX profile uses the same binary, without speculative decoding. The baseline can also use default XMX kernels; the profile label distinguishes the three environment overrides, not XMX availability.
 
 | Size | GGUF packing | Backend/profile | PP512 t/s (mean ± SD) | TG128 t/s (mean ± SD) |
 |---|---|---|---|---|
@@ -26,13 +26,13 @@ SD is the native benchmark-reported standard deviation, not standard error. Valu
 
 ## Configuration
 
-- Intel Core i7-8700: 6 cores/12 threads, AVX2, six benchmark threads; 32,505,229,312 usable RAM bytes (~30.27GiB), 16GiB swap. Memory clock/governor not recorded.
-- Intel Arc B580 12 GB (Battlemage G21, ASRock subsystem1849:6021), kernel `xe`; host-facing PCIe Gen3x8. Internal bridge readings are not the host link.
+- Intel Core i7-8700: 6 cores/12 threads, AVX2, six benchmark threads; 32,505,229,312 usable RAM bytes (~30.27 GiB), 16 GiB swap. Memory clock/governor not recorded.
+- Intel Arc B580 12 GB (Battlemage G21, ASRock subsystem 1849:6021), kernel `xe`; host-facing PCIe Gen3 x8. Internal bridge readings are not the host link.
 - Ubuntu 26.04.1 LTS x86_64, kernel 7.0.0-44-generic; Intel GPU runtime 26.05.37020.3-1, Level Zero loader 1.28.2-2, Mesa Vulkan 26.0.8-1ubuntu0.3.
 - SYCL compiler 2026.1.1, MKL 2026.1, oneTBB 2023.1, UMF 1.1. `GGML_SYCL_DNN=OFF`; no oneDNN W8A8 path is claimed. Existing clocks/power limits were not changed.
-- CPU `-ngl 0`; GPUs `-ngl 99`; flash attention on, q4_0 K/V, batch2048, microbatch512, threads6, pp512 and tg128 separately, repetitions5. GPU tests were serial with other models unloaded and zero visible DRM residency before/after each run; queues and foreign workloads were guarded. No profiler on these native throughput runs.
+- CPU `-ngl 0`; GPUs `-ngl 99`; flash attention on, q4_0 K/V, batch 2048, microbatch 512, threads 6, pp512 and tg128 separately, repetitions 5. GPU tests were serial with other models unloaded and zero visible DRM residency before/after each run; queues and foreign workloads were guarded. No profiler on these native throughput runs.
 
-Exact runtime commit: [`41c86f7d6d0ab27c5d0529958d7ee7aa3091309f`](https://github.com/PrismML-Eng/llama.cpp/commit/41c86f7d6d0ab27c5d0529958d7ee7aa3091309f). [Configuration and asset/binary hashes](../data/arc-b580-i7-8700-linux/configuration.json); [every tested model filename, publisher revision, file size and SHA256](../data/arc-b580-i7-8700-linux/models.json).
+Exact runtime commit: [`41c86f7d6d0ab27c5d0529958d7ee7aa3091309f`](https://github.com/PrismML-Eng/llama.cpp/commit/41c86f7d6d0ab27c5d0529958d7ee7aa3091309f). [Configuration and asset/binary/backend-library hashes](../data/arc-b580-i7-8700-linux/configuration.json); [every tested model filename, publisher revision, file size and SHA256](../data/arc-b580-i7-8700-linux/models.json).
 
 ### Model identities
 
@@ -151,12 +151,10 @@ bin/vulkan/llama-bench -m models/Ternary-Bonsai-2-27B-PQ2_0.gguf -ngl 99 -fa on 
 
 ## Notes and unmeasured cases
 
-The 27B CPU test and its PTQ1_0 ablation were not completed/run. All four sizes have PQ2_0 GPU results;2B/4B/9B have CPU results. No group-64/Q2_0, older-generation speculative or CPU-quality results are claimed.
+The 27B CPU test and its PTQ1_0 ablation were not completed/run. All four sizes have PQ2_0 GPU results; 2B/4B/9B have CPU results. No group-64/Q2_0, older-generation speculative or CPU-quality results are claimed.
+
+For the 27B Vulkan PQ2_0 decode result (12.51 t/s), see the [pinned-source packing analysis](../bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md#packing-performance-confirmed-source-paths-and-remaining-hypotheses). Vulkan has different PTQ1_0/PQ2_0 kernel paths; the matched PTQ1_0 comparison was measured only for Gen 2.5. The exact bottleneck remains unprofiled.
 
 ### Released-commit XMX versus Torchit1 development results
 
-These measurements use released commit 41c86f7d6, with `GGML_SYCL_PTQ1_T2=all`, `GGML_SYCL_FA_DEC_DPAS=1`, and `GGML_SYCL_T2_W8A8_MIN=0` for the XMX profile. The existing [Bonsai2 Torchit1 development report](../bonsai2/sycl-arc-b580-linux.md) uses development build `b6ecc0b2d`, other hardware/OS/container/settings, and reports 1593.11±3.89pp512 /47.94±0.02tg128 for PTQ1_0. That report is preserved; its development results are not ours and are not a controlled comparison. A local build of a released commit is not an official prebuilt SYCL asset.
-
-### Additional observations
-
-[Separate serving, context, quality, GPU-energy and storage observations](../data/arc-b580-i7-8700-linux/observations.md) include workload/settings/limitations and raw supporting data. They are excluded from every pp512/tg128 index. CPU quality, concurrent residency/inference, distributed deployment and production qualification were not completed. Newest/largest is not established as best for every workload.
+These measurements use released commit 41c86f7d6, with `GGML_SYCL_PTQ1_T2=all`, `GGML_SYCL_FA_DEC_DPAS=1`, and `GGML_SYCL_T2_W8A8_MIN=0` for the XMX profile. The existing [Bonsai 2 Torchit1 development report](../bonsai2/sycl-arc-b580-linux.md) uses development build `b6ecc0b2d`, other hardware/OS/container/settings, and reports 1593.11 ± 3.89 t/s pp512 / 47.94 ± 0.02 t/s tg128 for PTQ1_0. That report is preserved; its development results are not ours and are not a controlled comparison. A local build of a released commit is not an official prebuilt SYCL asset.

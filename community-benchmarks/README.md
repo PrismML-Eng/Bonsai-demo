@@ -4,7 +4,7 @@ Benchmark results submitted by the community, organized by model. **We are espec
 
 ## Bonsai 2.5 27B
 
-Released-commit results; MTP is disabled in all native throughput rows. Serving speculation and other workloads are separate in the reports.
+Released-commit results; MTP is disabled in all native throughput rows. B580 SYCL packings converge to shared GPU layouts; Vulkan uses different packing-specific kernel paths. See the [confirmed source paths and performance hypotheses](bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md#packing-performance-confirmed-source-paths-and-remaining-hypotheses) for the near-equal SYCL speeds and the 27B Vulkan PQ2_0 decode gap. These are workload/build-specific observations.
 
 | Format | Hardware | Backend | PP512 (t/s) | TG128 (t/s) | Details |
 |---|---|---|---:|---:|---|
