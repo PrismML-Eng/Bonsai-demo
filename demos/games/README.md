@@ -48,6 +48,7 @@ so the same settings write a different game.
 | reasoning effort | `xhigh` | same |
 | reasoning across turns | **kept** (`AGENT_PRESERVE=1`): Hermes drops earlier reasoning from its history, so `scripts/agent/logproxy.py` re-inserts it and the template renders it (`preserve_thinking`) | same |
 | Hermes | `c387be0` + the four patches, two of them switched on by `game` mode: empty replies are resampled (`HERMES_EMPTY_RECOVERY=resample`), and a tool call cut by the per-reply cap is not executed or resent unchanged; the model is told to split the work into smaller calls (`HERMES_PRISM_CUT_RECOVERY=1`) | same |
+| images (screenshots) | **captioned by the model itself** (`AGENT_VISION=caption`): Hermes' vision tool sends each screenshot to the same server and the agent gets the description as text (caption calls get a 600 s timeout, `AGENT_CAPTION_TIMEOUT`). `AGENT_VISION=screenshot` attaches screenshots to the main model directly instead (`model.supports_vision`). The runner sets Hermes' `agent.image_input_mode` to match, so in caption mode a config that declares `supports_vision: true` still gets captions. Both need the vision projector, which `./setup.sh` downloads | same |
 | MTP draft head | off; `AGENT_MTP=1` on the server turns on the GGUF's built-in draft head (faster decode on CUDA/ROCm, same sampling settings; see [SPECULATIVE.md](../../SPECULATIVE.md)) | same |
 
 The proxy injects seed 42 into every request (`AGENT_SEED`, empty for none). An empty-reply resample is the identical
@@ -58,8 +59,8 @@ n-th resample) and drops the header. Every other request keeps its seed, even wh
 `agent-runs/<name>/empty_recovery.jsonl` and the cut tool calls in `agent-runs/<name>/cut_recovery.jsonl`.
 
 Knobs for other settings: `AGENT_N_PREDICT` and `AGENT_MTP` on the server; `AGENT_MAX_TURNS`,
-`AGENT_COMPACT_THRESHOLD`, `AGENT_PRESERVE`, `AGENT_SEED`, `HERMES_PRISM_CUT_RECOVERY` and `HERMES_EMPTY_RECOVERY` on
-the runner. With reasoning kept across turns the history grows by about 2.5k tokens per call, so long runs reach
+`AGENT_COMPACT_THRESHOLD`, `AGENT_PRESERVE`, `AGENT_SEED`, `AGENT_VISION`, `HERMES_PRISM_CUT_RECOVERY` and
+`HERMES_EMPTY_RECOVERY` on the runner. With reasoning kept across turns the history grows by about 2.5k tokens per call, so long runs reach
 compaction; with `AGENT_PRESERVE=0` it grows about half as fast.
 
 The published runs were picked from several runs of the same prompt, so they show what the model can do, not a success
