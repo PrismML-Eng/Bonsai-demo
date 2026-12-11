@@ -152,7 +152,3 @@ bin/vulkan/llama-bench -m models/Ternary-Bonsai-27B-PQ2_0.gguf -ngl 99 -fa on -c
 ## Notes and unmeasured cases
 
 The 27B CPU attempt was interrupted and has no accepted timing; smaller CPU models completed. Group-64 Q2_0 was retained for 27B but not benchmarked. DSpark, CUDA, ROCm, Metal and MLX were not tested on this machine. Gen 1 1.7B/4B/8B are text-only. Vision is outside this native submission.
-
-### Released-commit XMX versus Torchit1 development results
-
-These measurements use released commit 41c86f7d6, with `GGML_SYCL_PTQ1_T2=all`, `GGML_SYCL_FA_DEC_DPAS=1`, and `GGML_SYCL_T2_W8A8_MIN=0` for the XMX profile. The existing [Bonsai 2 Torchit1 development report](../bonsai2/sycl-arc-b580-linux.md) uses development build `b6ecc0b2d`, other hardware/OS/container/settings, and reports 1593.11 ± 3.89 t/s pp512 / 47.94 ± 0.02 t/s tg128 for PTQ1_0. That report is preserved; its development results are not ours and are not a controlled comparison. A local build of a released commit is not an official prebuilt SYCL asset.
