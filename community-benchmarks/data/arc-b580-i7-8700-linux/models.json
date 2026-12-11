@@ -1,0 +1,92 @@
+[
+  {
+    "generation": "1",
+    "repo": "prism-ml/Ternary-Bonsai-1.7B-gguf",
+    "revision": "40e40ecfe50bdfab51628042b1f8f4e97f08acd0",
+    "sha256": "de68ba48a8dacb21979915991e7741b917869d71410a370df951c0c3a237ae50",
+    "size": 463290464,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-1.7B-PQ2_0.gguf"
+  },
+  {
+    "generation": "1",
+    "repo": "prism-ml/Ternary-Bonsai-4B-gguf",
+    "revision": "a3eb42bafe873f9686bc97486c43b72ef7d75ec8",
+    "sha256": "829abec7eb92f5bf464762be7c9e8a45d777c714543a1474fc90cee20e698beb",
+    "size": 1074969344,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-4B-PQ2_0.gguf"
+  },
+  {
+    "generation": "1",
+    "repo": "prism-ml/Ternary-Bonsai-8B-gguf",
+    "revision": "c2aefbeb4b24469cd11579c3384b990404c17a30",
+    "sha256": "1376f942aa90e60f7b570c1d81b3916fea1315ff85aa1c4d19006af68fb4b922",
+    "size": 2182184672,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-8B-PQ2_0.gguf"
+  },
+  {
+    "generation": "2",
+    "repo": "prism-ml/Ternary-Bonsai-2-2B-gguf",
+    "revision": "a6032a5089ac27e96be3a80c7b42d1ad0bd89887",
+    "sha256": "d5f01a4ecaf49239653308ee732ad1a0c5f802c0ddb997549fc7b694c8b45928",
+    "size": 517312992,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-2-2B-PQ2_0.gguf"
+  },
+  {
+    "generation": "2",
+    "repo": "prism-ml/Ternary-Bonsai-2-4B-gguf",
+    "revision": "50ebba61be85e5be07e8083db468ace0fc1bac43",
+    "sha256": "d406b1e912c0d2a4c124ad10bf38a76ae662fdc4d24b176451403dc7b7f30409",
+    "size": 1146465120,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-2-4B-PQ2_0.gguf"
+  },
+  {
+    "generation": "2",
+    "repo": "prism-ml/Ternary-Bonsai-2-9B-gguf",
+    "revision": "82265ccc78ddaac4700286a35e9badcc32376dd9",
+    "sha256": "7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9",
+    "size": 2416851840,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-2-9B-PQ2_0.gguf"
+  },
+  {
+    "generation": "1",
+    "repo": "prism-ml/Ternary-Bonsai-27B-gguf",
+    "revision": "86e89f34c93201c3dfd5e5880fedb0022fc7e34d",
+    "sha256": "e4781999f1997ef97ce0c58d05750835acc999d18d83ee6489ba7ac7b14cb5f6",
+    "size": 7165121600,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-27B-PQ2_0.gguf"
+  },
+  {
+    "generation": "2",
+    "repo": "prism-ml/Ternary-Bonsai-2-27B-gguf",
+    "revision": "839bd57023c1558945afea70a74fa83c054f35f9",
+    "sha256": "3907dc1658db1f78a9826bf8d5bcb8dc65db0d466388937af57f2294fae62ec1",
+    "size": 7206168928,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-2-27B-PQ2_0.gguf"
+  },
+  {
+    "generation": "2.5",
+    "repo": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+    "revision": "28a7093cc25bc151cc2b284c5570f12ce343fdcf",
+    "sha256": "e0fc5f3d47b9c926d52677d303b19df356a2376614b3e1cb9973865fc04ca431",
+    "size": 6232818944,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf"
+  },
+  {
+    "generation": "2.5",
+    "repo": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+    "revision": "28a7093cc25bc151cc2b284c5570f12ce343fdcf",
+    "sha256": "ededc9fc0a8a6a8dd30914d107b2d2ce7674d789f1d05a1a481f240609aa6c23",
+    "size": 7492338944,
+    "license": "apache-2.0",
+    "filename": "Ternary-Bonsai-2.5-27B-PQ2_0-mtp.gguf"
+  }
+]
