@@ -1,8 +1,8 @@
 # Intel Arc Pro B50 (16 GB) — llama.cpp SYCL on Windows (Bonsai 2.5 27B)
 
-Submitted 2026-11-26. All measurements on this machine on this date; commands and
-environment as listed. Sibling Bonsai 2 report on the same hardware:
-`SYCL-B50-NOTES.md` in the demo repo root (untracked working notes).
+Submitted 2026-11-26; b12368 A/B added 2026-12-13. All measurements on this
+machine; commands and environment as listed. Sibling Bonsai 2 report on the same
+hardware: `SYCL-B50-NOTES.md` in the demo repo root (untracked working notes).
 
 ## Summary
 
@@ -17,12 +17,20 @@ Workstations (build 26300), PrismML fork SYCL release packages.
 | Bonsai 2.5 PQ2_0-mtp | prism-b10787 | 727.29 ± 33.20 | 24.22 ± 0.04 |
 | Bonsai 2 PQ2_0 | prism-b12178 | 556.97 ± 19.64 / 565.43 ± 13.99 (GRAPH=1) | 22.26 ± 0.12 / 22.45 ± 0.19 (GRAPH=1) |
 | Bonsai 2.5 PQ2_0-mtp | prism-b12178 | 573.30 ± 3.87 / 547.67 ± 14.71 (GRAPH=1) | 21.26 ± 0.48 / 21.35 ± 0.32 (GRAPH=1) |
+| Bonsai 2.5 PQ2_0-mtp | prism-b10787 (rerun 12-13) | 692.45 ± 2.34 | 24.47 ± 0.10 |
+| Bonsai 2.5 PQ2_0-mtp | prism-b12368 | 522.61 ± 1.17 / 520.61 (GRAPH=1) | 22.08 ± 0.03 / 22.06 (GRAPH=1) |
 
 Key findings:
 
 - **b12178 is a decode regression on this card**: −11% tg128 and −23% pp512 vs
   b10787 on the identical Bonsai 2 file. `GGML_SYCL_ENABLE_GRAPH=1` recovers ~1 t/s
   only. Stay on b10787 until the SYCL path is fixed.
+- **b12368 (measured 2026-12-13) still regresses llama-bench but fixes MTP**:
+  plain pp512 −24% / tg128 −10% vs a same-day b10787 rerun (GRAPH=1 no change),
+  yet server MTP decode jumps from ~30 t/s (unstable, 28-45 spread) to a stable
+  47-52 t/s, and the 262K-context + n-max 5 config that DEVICE_LOST-crashes
+  b10787 runs fine (40.7 t/s). Verdict: b12368 for the default MTP-on server,
+  b10787 if a workload is plain-decode/prefill-bound. Details below.
 - **Bonsai 2.5 decodes ~4% slower than Bonsai 2 on the same runtime** (the built-in
   MTP head adds tensors that stay resident; llama-bench does not use them).
 - **b10787 loads the 2.5 `-mtp` file fine** — the #372 Hadamard-list fix is not
@@ -38,11 +46,22 @@ Key findings:
 | `draft-mtp` 5, 0.1 + chain, b10787 | DEVICE_LOST crash at 262K context |
 | `draft-mtp` 3, 0.1, b12178 | server loads, requests fail |
 | `draft-mtp` 8, 0.6 + `GGML_SYCL_T2_VGEMM_MIN=8`, b12178 | server fails to start |
+| `draft-mtp` 3, 0.1, b12368 (deterministic probe) | **46.66 / 47.35 / 47.62** |
+| `draft-mtp` 5, 0.1 @ 131K ctx, b12368 | 47.70 / 50.14 |
+| `draft-mtp` 5, 0 + `-np 1` (chain on), b12368 | 49.86 / 51.45 |
+| `draft-mtp` 3, 0.1 @ 262K ctx, b12368 | 42.79 / 43.18 |
+| `draft-mtp` 5, 0.1 @ 262K ctx, b12368 | **40.29 / 40.71** (config that crashes b10787) |
 
 **Recommended B50 config: b10787 + `--spec-type draft-mtp --spec-draft-n-max 3
 --spec-draft-p-min 0.1` → ~30-32 t/s, +26-31% over plain 2.5 and +20-27% over
 Bonsai 2 plain.** Chain drafts add nothing measurable; n-max 5 with chain exhausts
 the 16 GB pool at 262K context.
+
+**2026-12-13 update — b12368 supersedes this for the MTP-on default**: same flags
+on b12368 give a stable 47-52 t/s (vs b10787's unstable 28-45), n-max 5 works at
+full 262K context, and chain drafts engage with `-np 1 --spec-draft-p-min 0` (log
+line `MTP chained drafts on (full head, host token lookups)`) but add nothing.
+Only prefill-heavy / non-speculative workloads still favor b10787.
 
 ## Configuration
 
@@ -56,6 +75,9 @@ the 16 GB pool at 262K context.
   package from the same release):
   - `prism-b10787-73bfe6c` (build 10787, commit `73bfe6cc4`)
   - `prism-b12178-03ec600` (build 12178, commit `03ec60072`)
+  - `prism-b12368-cefef7c` (build 12368, commit `cefef7c9d`; win-cpu-x64.zip
+    sha256 `5d2ce39f…270a363`, win-sycl-x64.zip sha256 `cb7f0e42…5eac698d5`
+    — both match the release API digests)
 - OS: Windows 11 Pro for Workstations 10.0.26300; GPU driver 32.0.101.8976
 - GPU: Intel Arc Pro B50 16 GB (Level Zero device 0, driver 1.15.39183+4; the iGPU
   Iris Xe is device 1 and unused). CPU: 13th Gen Intel Core i9-13900H, 64 GB RAM.
@@ -126,6 +148,29 @@ build: 03ec60072 (12178). First run of this pair read pp512 387.96 ± 110.33 /
 tg128 20.77 ± 0.60 — a cold-start artifact, the rerun above is the steady value.
 With `GGML_SYCL_ENABLE_GRAPH=1`: pp512 547.67 ± 14.71, tg128 21.35 ± 0.32.
 
+### b12368 vs b10787 rerun, Bonsai 2.5 PQ2_0-mtp (2026-12-13)
+
+Same-day A/B on the same model file, same env switches as above:
+
+```powershell
+bin\sycl-b12368\llama-bench.exe -m models\bonsai25-gguf\27B\Ternary-Bonsai-2.5-27B-PQ2_0-mtp.gguf -p 512 -n 128 -ngl 99 -fa 1
+```
+
+| runtime | build | test | t/s |
+|---------|-------|------|----:|
+| prism-b10787 (rerun) | 73bfe6cc4 (10787) | pp512 | 692.45 ± 2.34 |
+| prism-b10787 (rerun) | 73bfe6cc4 (10787) | tg128 | 24.47 ± 0.10 |
+| prism-b10787 (rerun) | 73bfe6cc4 (10787) | pp512+tg128 | 106.60 ± 0.27 |
+| prism-b12368 | cefef7c9d (12368) | pp512 | 522.61 ± 1.17 |
+| prism-b12368 | cefef7c9d (12368) | tg128 | 22.08 ± 0.03 |
+| prism-b12368 | cefef7c9d (12368) | pp512+tg128 | 93.50 ± 0.34 |
+
+With `GGML_SYCL_ENABLE_GRAPH=1` on b12368: pp512 520.61, tg128 22.06,
+pp512+tg128 93.27 — no change. The plain-decode regression that started in
+b12178 is still present in b12368 (−24% pp512, −10% tg128 vs b10787); the
+b10787 rerun also shows the card's own run-to-run drift (pp512 692 vs 727 on
+2026-11-26), which does not change the ordering.
+
 ## Additional observations
 
 Server runs (kept separate from llama-bench timings per the template). Server flags:
@@ -145,6 +190,32 @@ measurements.
 | plain @ b12178 | 20.24 | 22.08 | — |
 | draft-mtp 3, 0.1 @ b12178 | request failed | — | — |
 | draft-mtp 8, 0.6 + `GGML_SYCL_T2_VGEMM_MIN=8` @ b12178 | server did not start | — | — |
+
+b12368 rows (2026-12-13; deterministic probe: temperature 0, seed 42, Fibonacci
+prompt, `max_tokens 512`; acceptance = `draft_n` vs `draft_n_accepted`):
+
+| Config | runs (t/s) | acceptance |
+|---|---|---|
+| draft-mtp 3, 0.1 @ b12368 | 46.66 / 47.35 / 47.62 | 128/189 ≈ 68% |
+| draft-mtp 5, 0.1 @ 131K ctx, b12368 | 47.70 / 50.14 | 200/360 ≈ 56% |
+| draft-mtp 5, p-min 0 + `-np 1` (chain on), b12368 | 49.86 / 51.45 | — |
+| draft-mtp 3, 0.1 @ 262K ctx, b12368 | 42.79 / 43.18 | — |
+| draft-mtp 5, 0.1 @ 262K ctx, b12368 | 40.29 / 40.71 | — |
+
+- **b12368 makes MTP on this card fast and stable**: 47-52 t/s deterministic
+  (b10787's deterministic probes swung 28.2 → 45.5 run to run, median ~30).
+  The b12220→b12368 qwen35 MTP chain fixes (`96dd2973`, `c9f31bb2`) plus the
+  XMX compatibility layer (PR #516) are the likely cause.
+- **b12368 removes the 262K crash**: n-max 5 at full 262K context (the exact
+  config that DEVICE_LOST-crashes b10787) runs at 40.7 t/s. n-max 3 at 262K:
+  43 t/s.
+- **Chain drafts on b12368** need `-np 1` *and* `--spec-draft-p-min 0`
+  (log gates: "chained drafts off: more than one sequence", "…p_min > 0").
+  With both: `MTP chained drafts on (full head, host token lookups)` — but the
+  rate is within noise of plain n-max 5. Not worth the single-slot restriction.
+- Net recommendation on this card: **run b12368 for the MTP-on server**
+  (the demo default), keep b10787 around only if a workload is dominated by
+  plain prefill/decode (llama-bench-style) where b12368 is still 10-24% slower.
 
 - The built-in MTP head works on **b10787** with no sidecar and no conversion:
   `--spec-type draft-mtp` alone, `creating MTP draft context against the target
