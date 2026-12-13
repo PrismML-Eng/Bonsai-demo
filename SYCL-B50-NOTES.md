@@ -238,6 +238,72 @@ b10787→b12178 共 1391 提交，SYCL 相关 47 个，与 B50 相关的要点�
 **停在 b10787 是对的**，2.5 的内置 MTP 在 b10787 上直接可用（+26-31%），不需要新 runtime。
 b12178 包留在 `bin/sycl-b12178/` 供后续版本回归测试。
 
+### b12368：裸速仍回归，但 MTP 大幅翻身——日常服务器建议升级（2026-12-13 实测）
+
+上游已 bump 到 `prism-b12368-cefef7c`（demo 仓库 main 的 #320）。当天 A/B（Bonsai 2.5
+PQ2_0-mtp，同模型同环境变量）：
+
+| 项目 | b10787（当天重测） | b12368 | 变化 |
+|---|---|---|---|
+| llama-bench pp512 | 692.45 ± 2.34 | 522.61 ± 1.17 | **−24%** |
+| llama-bench tg128 | 24.47 ± 0.10 | 22.08 ± 0.03 | −10% |
+| `GGML_SYCL_ENABLE_GRAPH=1` | — | 无变化 | — |
+| MTP 3/0.1 确定性探针（temp 0） | 28.2-45.5 波动，中位 ~30 | **46.66 / 47.35 / 47.62，稳定** | **+50%，且不再抖** |
+| MTP 5 @131K | — | 47.70 / 50.14 | |
+| MTP 5 @262K（b10787 上 DEVICE_LOST 崩溃的配置） | 崩溃 | **40.29 / 40.71，不崩** | 崩溃修复 |
+| MTP 3 @262K | — | 42.79 / 43.18 | |
+
+- 接受率 56-68%（draft 189 中 128 被收 / draft 360 中 200 被收），n-max 5 比 n-max 3 快。
+- **链式草稿**在 b12368 上要同时 `-np 1` 和 `--spec-draft-p-min 0` 才开（日志闸门：
+  "chained drafts off: more than one sequence" / "…p_min > 0"），开了之后
+  `MTP chained drafts on (full head, host token lookups)`，但速率与裸 n-max 5 在噪声范围内——
+  不值得换单槽限制。**b10787 上的 `LLAMA_MTP_CHAIN=1` 是无效变量**（该闸门在 b10787 不存在或不触发）。
+- 可能原因：b12220→b12368 的 qwen35 MTP chain 修复（`96dd2973`、`c9f31bb2`）+
+  XMX 兼容层（PR #516）。
+- **结论：日常 2.5 服务器（默认开 MTP 的聊天场景）切 b12368**，解码从 ~30（抖）到 47-52
+  （稳）；只有以裸 prefill/解码为主（llama-bench 式、关投机）的负载留在 b10787。
+- mlock @262K + MTP 在 b12368 上**未测**（b10787 上是 DEVICE_LOST），别默认它修了。
+- 完整数字见 `community-benchmarks/bonsai25/sycl-arc-pro-b50-16gb-windows.md`（12-13 增补）。
+
+### b12368：MTP 解码大幅修好，裸速仍回归——按负载选（2026-12-13 实测）
+
+origin/main 已把默认二进制提到 `prism-b12368-cefef7c`（#320）。b12220→b12368 共 148 提交，
+SYCL 相关要点：FWHT Hadamard MUL_MAT src1-broadcast 内核（`3317275a`）、XMX 兼容层
+（`71ae906c` + PR #516，新 `xmx-compat.hpp`）、qwen35 MTP 链修复（`96dd2973`/`c9f31bb2`）。
+包已解到 `bin/sycl-b12368/`（CPU 底包 + SYCL 覆盖，sha256 对过 release API digest）。
+
+**llama-bench（同日 A/B，Bonsai 2.5 PQ2_0-mtp，环境变量同一套）：**
+
+| runtime | pp512 | tg128 | pp512+tg128 |
+|---|---:|---:|---:|
+| b10787（当日复测） | 692.45 ± 2.34 | 24.47 ± 0.10 | 106.60 ± 0.27 |
+| b12368 | 522.61 ± 1.17 | 22.08 ± 0.03 | 93.50 ± 0.34 |
+| b12368 + `GGML_SYCL_ENABLE_GRAPH=1` | 520.61 | 22.06 | 93.27 |
+
+裸速回归从 b12178 延续到 b12368（pp −24%、tg −10%），GRAPH=1 无效。
+
+**但服务器 MTP 路径完全变样**（确定性探针：temp 0、seed 42、Fibonacci、max 512）：
+
+| 配置 | b12368 实测 | 对照 b10787 |
+|---|---|---|
+| draft-mtp 3, 0.1（启动脚本默认档） | **46.66 / 47.35 / 47.62 t/s**，接受率 128/189≈68% | 28~45 乱跳，中位 ~30 |
+| draft-mtp 5, 0.1 @ 131K | 47.70 / 50.14，接受率 200/360≈56% | 未测 |
+| 链式草稿（需 `-np 1` + `--spec-draft-p-min 0`） | 49.86 / 51.45（日志 `MTP chained drafts on (full head, host token lookups)`） | 32/28，无增益 |
+| draft-mtp 3, 0.1 @ **262K** | 42.79 / 43.18，不崩 | — |
+| draft-mtp 5, 0.1 @ **262K** | **40.29 / 40.71，不崩** | 同配置 DEVICE_LOST 崩 |
+
+要点：
+
+- **MTP 解码 +50~60% 且稳定**（b10787 同探针逐次 28.2/31.4/45.5 乱跳）。疑似 XMX
+  兼容层 + qwen35 MTP 修复的叠加效果。
+- **262K + n-max 5 不再崩**——b10787 上 DEVICE_LOST 的配置在 b12368 跑 40.7 t/s。
+- 链式草稿的开门条件：日志依次提示 `chained drafts off: more than one sequence`
+  （要 `-np 1`）和 `chained drafts off: p_min > 0`（要 p-min 0）；开了也只和平档
+  n-max 5 打平，不值得为它牺牲多槽。
+- **结论：日常启动器（MTP 开、对话型负载）换 b12368**——`scripts/start_sycl_server.ps1`
+  的 `$BinDir` 指向 `bin/sycl-b12368` 即可；纯预填/裸解码批处理负载仍留 b10787。
+- mlock + 262K + MTP 的组合在 b12368 上**未测**（b10787 上 DEVICE_LOST），要用先小上下文验证。
+
 ### 2.5 vs 2 速览
 
 | | Bonsai 2 27B | Bonsai 2.5 27B |
