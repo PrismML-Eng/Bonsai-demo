@@ -21,3 +21,4 @@ $ModelDir = Join-Path $Demo 'models\bonsai2-gguf\27B'
     --load-mode mlock `
     --spec-type ngram-simple --spec-draft-n-max 5 `
     --webui-config-file "$Demo\scripts\webui-config.json"
+exit $LASTEXITCODE

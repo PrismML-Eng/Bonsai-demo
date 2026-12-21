@@ -1,15 +1,15 @@
 # Bonsai 2.5 27B server on Intel Arc via SYCL (XMX/TernSYCL kernels).
 # Model: models\bonsai25-gguf\27B\Ternary-Bonsai-2.5-27B-PQ2_0-mtp.gguf (built-in MTP head).
 # Measured on Arc Pro B50 (b10787, 2026-11-26): plain tg128 24.2, pp512 727;
-# with MTP 3/0.1 decode 30-32 t/s (+26-31%). Do NOT raise n-max past 3 at 262K
-# context: 5 + chain crashes with UR_RESULT_ERROR_DEVICE_LOST on 16 GB.
+# with MTP 3/0.1 decode 30-32 t/s (+26-31%). On that build, n-max 5 with chaining
+# at 262K returned UR_RESULT_ERROR_DEVICE_LOST on 16 GB.
 # Requires q4_0 KV cache for the XMX decode attention path.
 # Usage: powershell -NoProfile -File .\scripts\start_sycl_server.ps1 [-Port N]   (Ctrl+C to stop)
 # ModelManager's SYCL entry passes -Port 8088; direct use defaults to 8080.
 # BONSAI_SYCL_MTP=0 disables the built-in MTP draft head (plain decoding).
 param(
     [int]$Port = 8080,
-    [string]$BindHost = '0.0.0.0',
+    [string]$BindHost = '127.0.0.1',
     # Everything the launcher appends after the known params (e.g. ModelManager's
     # EngineApiKey injection: --api-key <key>) is passed through to llama-server.
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -30,7 +30,7 @@ $ModelDir = Join-Path $Demo 'models\bonsai25-gguf\27B'
 # Built-in MTP draft head (the *-mtp.gguf carries it; no sidecar, no -md, no -ngld).
 # On by default; measured +26-31% decode at 3, 0.1. Verify engagement via the
 # response timings.draft_n (> 0). LLAMA_MTP_CHAIN=1 measured no gain; n-max 5
-# crashes at 262K on 16 GB — keep 3.
+# crashed at 262K on 16 GB with b10787. Keep 3 as the default.
 $SpecArgs = @()
 if ($env:BONSAI_SYCL_MTP -ne '0') {
     $SpecArgs = @(
@@ -41,8 +41,8 @@ if ($env:BONSAI_SYCL_MTP -ne '0') {
     Write-Host '  Speculative: built-in MTP head (draft-mtp, n-max 3, p-min 0.1)' -ForegroundColor Green
 }
 
-# do NOT add --load-mode mlock: 262K + mlock + MTP crashes at load (DEVICE_LOST);
-# mlock is only safe at <=131K context (measured 2026-11-26, reproduced twice).
+# On b10787, 262K + mlock + MTP failed twice at load (DEVICE_LOST).
+# Leave mlock disabled until this configuration is verified on the target build.
 & "$Demo\bin\sycl\llama-server.exe" `
     -m "$ModelDir\Ternary-Bonsai-2.5-27B-PQ2_0-mtp.gguf" `
     --mmproj "$ModelDir\Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf" `
@@ -53,3 +53,4 @@ if ($env:BONSAI_SYCL_MTP -ne '0') {
     --image-max-tokens 1024 `
     --webui-config-file "$Demo\scripts\webui-config.json" `
     @SpecArgs @Rest
+exit $LASTEXITCODE
