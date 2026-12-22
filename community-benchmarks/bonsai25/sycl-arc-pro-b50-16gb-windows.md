@@ -1,8 +1,7 @@
 # Intel Arc Pro B50 (16 GB) — llama.cpp SYCL on Windows (Bonsai 2.5 27B)
 
 Submitted 2026-11-26; b12368 A/B added 2026-12-13. All measurements on this
-machine; commands and environment as listed. Sibling Bonsai 2 report on the same
-hardware: `SYCL-B50-NOTES.md` in the demo repo root (untracked working notes).
+machine; commands and environment as listed.
 
 ## Summary
 
@@ -23,16 +22,17 @@ Workstations (build 26300), PrismML fork SYCL release packages.
 Key findings:
 
 - **b12178 is a decode regression on this card**: −11% tg128 and −23% pp512 vs
-  b10787 on the identical Bonsai 2 file. `GGML_SYCL_ENABLE_GRAPH=1` recovers ~1 t/s
-  only. Stay on b10787 until the SYCL path is fixed.
+  b10787 on the identical Bonsai 2 file. `GGML_SYCL_ENABLE_GRAPH=1` changes
+  tg128 from 22.26 to 22.45 t/s (+0.19 t/s), leaving most of the regression.
 - **b12368 (measured 2026-12-13) still regresses llama-bench but fixes MTP**:
   plain pp512 −24% / tg128 −10% vs a same-day b10787 rerun (GRAPH=1 no change),
   yet server MTP decode jumps from ~30 t/s (unstable, 28-45 spread) to a stable
   47-52 t/s, and the 262K-context + n-max 5 config that DEVICE_LOST-crashes
-  b10787 runs fine (40.7 t/s). Verdict: b12368 for the default MTP-on server,
+  b10787 runs fine (40.7 t/s). Verdict: b12368 for MTP serving on this card,
   b10787 if a workload is plain-decode/prefill-bound. Details below.
-- **Bonsai 2.5 decodes ~4% slower than Bonsai 2 on the same runtime** (the built-in
-  MTP head adds tensors that stay resident; llama-bench does not use them).
+- **Bonsai 2.5 decodes ~4% slower than Bonsai 2 on b10787 in these runs**.
+  The MTP bundle includes additional tensors, but these measurements do not
+  establish the cause of the difference; llama-bench does not exercise drafting.
 - **b10787 loads the 2.5 `-mtp` file fine** — the #372 Hadamard-list fix is not
   needed for this file on this build.
 
@@ -52,16 +52,17 @@ Key findings:
 | `draft-mtp` 3, 0.1 @ 262K ctx, b12368 | 42.79 / 43.18 |
 | `draft-mtp` 5, 0.1 @ 262K ctx, b12368 | **40.29 / 40.71** (config that crashes b10787) |
 
-**Recommended B50 config: b10787 + `--spec-type draft-mtp --spec-draft-n-max 3
---spec-draft-p-min 0.1` → ~30-32 t/s, +26-31% over plain 2.5 and +20-27% over
-Bonsai 2 plain.** Chain drafts add nothing measurable; n-max 5 with chain exhausts
-the 16 GB pool at 262K context.
+**Recommended runtime for MTP serving on this B50: b12368**, using
+`--spec-type draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.1` as the
+starting configuration. The December probes report 46.66–47.62 t/s for this
+configuration and 42.79–43.18 t/s at 262K context. Other tested MTP settings
+reach 51.45 t/s; these are short-prompt measurements, not full-context throughput.
 
-**2026-12-13 update — b12368 supersedes this for the MTP-on default**: same flags
-on b12368 give a stable 47-52 t/s (vs b10787's unstable 28-45), n-max 5 works at
-full 262K context, and chain drafts engage with `-np 1 --spec-draft-p-min 0` (log
-line `MTP chained drafts on (full head, host token lookups)`) but add nothing.
-Only prefill-heavy / non-speculative workloads still favor b10787.
+The earlier b10787 recommendation is superseded for MTP serving. Its faster
+plain prefill/decode remains a workload-specific comparison. The b12368
+n-max 5 test at 262K completed without the earlier DEVICE_LOST crash; the
+original failure's cause was not established. Chain drafts engaged with
+`-np 1 --spec-draft-p-min 0`, but showed no clear advantage in these probes.
 
 ## Configuration
 
@@ -87,8 +88,8 @@ Only prefill-heavy / non-speculative workloads still favor b10787.
   `GGML_SYCL_PTQ1_T2=all`, `GGML_SYCL_FA_DEC_DPAS=1`,
   `GGML_SYCL_FA_ONEDNN_MAX_KV=98304`, `GGML_SYCL_T2_W8A8_MIN=1024`,
   `LLAMA_ARG_SPEC_DRAFT_UBATCH=512`.
-- Provenance: every pp/tg value below was measured on this machine on 2026-11-26
-  with the exact commands shown; `±` figures are llama-bench's native mean ± stddev
+- Provenance: the original measurements were made on 2026-11-26, with the
+  explicitly labeled b12368/b10787 follow-up on 2026-12-13; `±` figures are llama-bench's native mean ± stddev
   over 5 repetitions.
 
 ## llama-bench results
@@ -214,7 +215,7 @@ prompt, `max_tokens 512`; acceptance = `draft_n` vs `draft_n_accepted`):
   With both: `MTP chained drafts on (full head, host token lookups)` — but the
   rate is within noise of plain n-max 5. Not worth the single-slot restriction.
 - Net recommendation on this card: **run b12368 for the MTP-on server**
-  (the demo default), keep b10787 around only if a workload is dominated by
+  with MTP explicitly enabled; consider the b10787 comparison if a workload is dominated by
   plain prefill/decode (llama-bench-style) where b12368 is still 10-24% slower.
 
 - The built-in MTP head works on **b10787** with no sidecar and no conversion:
@@ -225,11 +226,10 @@ prompt, `max_tokens 512`; acceptance = `draft_n` vs `draft_n_accepted`):
   warm prompt stays ~100 ms. Consistent with the whitepaper's 2-8% prefill penalty
   being much larger on a short prompt.
 - `draft-mtp` 5, 0.1 with chain crashed with `UR_RESULT_ERROR_DEVICE_LOST` at
-  262K context on 16 GB — the drafted-token KV/scratch pressure at n-max 5 does not
-  fit. 3, 0.1 is the working ceiling here.
+  262K context on 16 GB with b10787. The cause was not established; n-max 3
+  worked on that build, and the December b12368 n-max 5 test completed.
 - b12178 regressions on this card: plain decode −11%, and the MTP path is broken
   (requests fail / server fails to start) despite `speculative decoding enabled:
   draft-mtp` in the load log. Do not use b12178 on Arc Pro B50.
 - Correctness: outputs coherent on all MTP runs (qualitative); no KLD run.
-- PTQ1_0 band not tested (XMX expands it to the same layout on SYCL, see
-  SYCL-B50-NOTES.md); Q2_0 not tested; vision/mmproj not exercised in this report.
+- PTQ1_0 and Q2_0 were not tested; vision/mmproj was not exercised in this report.
