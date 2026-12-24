@@ -108,8 +108,13 @@ async def _attach_artifacts(response: dict, event_emitter) -> None:
                 }
             )
             # The attachment is now carried by Open WebUI's message metadata, so
-            # hide its internal URL from the LLM-facing tool result.
-            response.pop("result", None)
+            # hide its internal URL from the LLM-facing tool result. Tables and
+            # cell values share this field with the image, so keep that text.
+            text = _OUTPUT_IMAGE_RE.sub("", result).strip()
+            if text:
+                response["result"] = text
+            else:
+                response.pop("result", None)
         except Exception:
             # Keep the original result as a plain fallback outside normal WebUI use.
             pass
