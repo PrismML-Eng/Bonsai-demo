@@ -130,6 +130,50 @@ class WebFetchTests(unittest.TestCase):
         self.assertIn("unsupported content type application/pdf", result)
         self.assertNotIn("chat-1", web_fetch._fetch_counts)
 
+    def test_plain_text_starting_with_a_tag_keeps_lines_and_placeholders(self):
+        source = (
+            '<p align="center"><img src="logo.png"></p>\n\n# Demo\n\n```sh\n'
+            "cd demo\nexport KEY=<your-key>\n```\n" + "More about the demo. " * 12
+        )
+
+        result = self._fetch_with_response(_Response(source, "text/plain; charset=utf-8"))
+
+        self.assertIn("cd demo\nexport KEY=<your-key>\n", result)
+
+    def test_xml_source_served_as_plain_text_keeps_its_tags(self):
+        permissions = "".join(
+            f'    <uses-permission android:name="android.permission.P{i}" />\n'
+            for i in range(6)
+        )
+        source = f'<?xml version="1.0"?>\n<manifest>\n{permissions}</manifest>\n'
+
+        result = self._fetch_with_response(_Response(source, "text/plain; charset=utf-8"))
+
+        self.assertIn('<uses-permission android:name="android.permission.P3" />', result)
+
+    def test_html_document_served_as_plain_text_is_still_parsed(self):
+        body = "Readable words. " * 20
+        source = f"<!DOCTYPE html><html><body><p>{body}</p></body></html>"
+
+        result = self._fetch_with_response(_Response(source, "text/plain"))
+
+        self.assertIn("Readable content:\nReadable words.", result)
+
+    def test_feeds_with_a_text_xml_type_are_still_condensed(self):
+        items = "".join(
+            f"<item><title>Entry number {i} of the feed</title></item>" for i in range(20)
+        )
+        source = f'<?xml version="1.0"?><rss><channel>{items}</channel></rss>'
+
+        for content_type in ("text/xml", "text/rss+xml"):
+            with self.subTest(content_type=content_type):
+                result = self._fetch_with_response(
+                    _Response(source, content_type), chat_id=content_type
+                )
+
+                self.assertIn("Entry number 19 of the feed", result)
+                self.assertNotIn("<item>", result)
+
 
 if __name__ == "__main__":
     unittest.main()
