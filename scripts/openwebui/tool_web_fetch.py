@@ -3,6 +3,7 @@ title: Web Fetch
 description: Fetch and read the text content of any URL
 """
 
+import codecs
 import gzip
 import html
 import io
@@ -46,6 +47,12 @@ _DATE_META_NAMES = {
     "article:published_time", "date", "datepublished", "dc.date", "pubdate",
     "publish-date", "parsely-pub-date",
 }
+# <meta charset="..."> or <meta http-equiv="Content-Type" content="text/html; charset=...">
+_META_CHARSET_RE = re.compile(
+    rb"""<meta\s+(?:charset|[^>]*?content\s*=\s*["']?[\w/+.-]+\s*;\s*charset)"""
+    rb"""\s*=\s*["']?([\w:.-]+)""",
+    re.IGNORECASE,
+)
 
 
 class _ReadableHTMLParser(HTMLParser):
@@ -254,13 +261,26 @@ def _check_url_public(url):
     return None
 
 
+def _declared_charset(body):
+    """Return utf-8 if the body is valid UTF-8, else the charset in its <meta> tag."""
+    try:
+        # Incremental, so a body cut mid-character by the size cap still counts.
+        codecs.getincrementaldecoder("utf-8")().decode(body)
+        return "utf-8"
+    except UnicodeDecodeError:
+        match = _META_CHARSET_RE.search(body[:1024])
+        charset = match.group(1).decode("ascii").lower() if match else "utf-8"
+        # A tag that reads as ASCII cannot be UTF-16; the HTML standard maps it to UTF-8.
+        return "utf-8" if charset.startswith("utf-16") else charset
+
+
 def _read_capped(resp):
     """Read the body, capping the decompressed size to guard against zip bombs."""
     raw = resp.read(MAX_BODY_BYTES)
     ctype = resp.headers.get("Content-Type", "")
-    charset = "utf-8"
+    charset = None
     if hasattr(resp.headers, "get_content_charset"):
-        charset = resp.headers.get_content_charset() or charset
+        charset = resp.headers.get_content_charset()
     if resp.headers.get("Content-Encoding", "").lower() == "gzip":
         out = bytearray()
         with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gz:
@@ -272,7 +292,7 @@ def _read_capped(resp):
                 if len(out) > MAX_DECOMPRESSED_BYTES:
                     break
         raw = bytes(out[:MAX_DECOMPRESSED_BYTES])
-    return raw, ctype, charset
+    return raw, ctype, charset or _declared_charset(raw)
 
 
 class Tools:

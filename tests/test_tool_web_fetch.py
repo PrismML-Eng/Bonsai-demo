@@ -1,3 +1,4 @@
+import gzip
 import importlib.util
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ SPEC.loader.exec_module(web_fetch)
 
 class _Headers(dict):
     def get_content_charset(self):
-        return "utf-8"
+        return self["Content-Type"].partition("charset=")[2] or None
 
 
 class _Response:
@@ -90,6 +91,63 @@ class WebFetchTests(unittest.TestCase):
         self.assertNotIn("Copyright", result)
         self.assertEqual(web_fetch._fetch_counts["chat-1"], 1)
         self.assertNotIn("chat-1", web_fetch._fetch_inflight)
+
+    def test_charset_declared_only_in_the_page_is_used(self):
+        cases = [
+            ("shift_jis", '<meta charset="Shift_JIS">', "親譲りの無鉄砲で小供の時から損ばかりしている。"),
+            (
+                "windows-1251",
+                '<meta http-equiv="Content-Type" content="text/html; charset=windows-1251">',
+                "Все счастливые семьи похожи друг на друга.",
+            ),
+        ]
+        for charset, meta, sentence in cases:
+            page = f"<html><head>{meta}</head><body><p>{sentence * 20}</p></body></html>"
+            body = page.encode(charset)
+            for encoding, data in (("identity", body), ("gzip", gzip.compress(body))):
+                with self.subTest(charset=charset, encoding=encoding):
+                    response = _Response(data, "text/html")
+                    response.headers["Content-Encoding"] = encoding
+
+                    result = self._fetch_with_response(response, f"{charset}-{encoding}")
+
+                    self.assertIn(sentence, result)
+                    self.assertNotIn("\ufffd", result)
+
+    def test_utf8_page_is_kept_whatever_it_declares(self):
+        sentence = "La niña comió piñones en la montaña. "
+
+        def page(head):
+            return f"<html><head>{head}</head><body><p>{sentence * 20}</p></body></html>"
+
+        mislabeled = page('<meta charset="windows-1252">').encode("utf-8")
+        cases = {
+            "utf-8 header": ("text/html; charset=utf-8", mislabeled),
+            "nothing declared": ("text/html", page("")),
+            "utf-16 and a stray byte": (
+                "text/html",
+                page('<meta charset="utf-16">').encode("utf-8") + b"\xff",
+            ),
+            "unknown charset": ("text/html", page('<meta charset="not-a-charset">')),
+            "byte order mark": ("text/html", b"\xef\xbb\xbf" + mislabeled),
+            "cut inside a character": (
+                "text/html",
+                mislabeled[: mislabeled.rindex("ñ".encode("utf-8")) + 1],
+            ),
+            "commented out": (
+                "text/html",
+                page('<!-- <meta charset="iso-8859-1"> --><meta charset="utf-8">'),
+            ),
+            "quoted in plain text": (
+                "text/plain",
+                'Replace <meta charset="iso-8859-1"> in old pages. ' + sentence * 20,
+            ),
+        }
+        for name, (content_type, body) in cases.items():
+            with self.subTest(name):
+                result = self._fetch_with_response(_Response(body, content_type), name)
+
+                self.assertIn(sentence, result)
 
     def test_navigation_only_page_is_rejected_and_does_not_consume_quota(self):
         links = "".join(
