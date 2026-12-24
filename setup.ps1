@@ -241,13 +241,6 @@ if ($GpuType -eq "cuda") {
     }
 }
 
-# ── 7. Download GGUF model ──
-Write-Host "==> Downloading model (family=$BonsaiFamily size=$BonsaiModel) ..." -ForegroundColor Cyan
-
-# Ensure Python-based HF CLI output is UTF-8-safe on hosted Windows runners.
-$env:PYTHONUTF8 = "1"
-$env:PYTHONIOENCODING = "utf-8"
-
 function Download-GgufModel($Family, $Size) {
     # Each GGUF repo ships multiple quants (e.g. F16 + Q2_0); only fetch the
     # quant the demo is built around so the directory deterministically holds
@@ -395,17 +388,9 @@ function Download-GgufModel($Family, $Size) {
     Write-Host "[OK] GGUF $display downloaded." -ForegroundColor Green
 }
 
-# Expand "all" for family and size into concrete lists, then iterate.
-$families = if ($BonsaiFamily -eq "all") { @("bonsai25", "bonsai2", "bonsai", "ternary") } else { @($BonsaiFamily) }
-$sizes    = if ($BonsaiModel  -eq "all") { @("27B", "9B", "8B", "4B", "2B", "1.7B") } else { @($BonsaiModel) }
-foreach ($fam in $families) {
-    foreach ($sz in $sizes) {
-        if ($fam -ne "bonsai2" -and $sz -in @("9B", "2B")) { continue }
-        Download-GgufModel $fam $sz
-    }
-}
-
-# ── 8. Download pre-built binaries ──
+# ── 7. Download pre-built binaries ──
+# Binaries come FIRST so Download-GgufModel sees the installed backend and
+# fetches a single Bonsai 2.5 format instead of both. Same order as setup.sh.
 Write-Host "==> Downloading llama.cpp binaries ..." -ForegroundColor Cyan
 
 function Download-Binary($Asset, $BinDir, $RequiredFile = "llama-cli.exe") {
@@ -489,6 +474,23 @@ if ($GpuType -eq "hip") {
 # Record the installed release so a future setup detects a version bump and
 # refreshes the binaries instead of keeping the old ones.
 if ($BinDir) { $finalStamp = if ($GpuType -eq "cuda") { "$ReleaseTag cuda-$CudaTag" } else { $ReleaseTag }; Set-Content -Path (Join-Path $BinDir ".llama_release") -Value $finalStamp -NoNewline -Encoding utf8 }
+
+# ── 8. Download GGUF model ──
+Write-Host "==> Downloading model (family=$BonsaiFamily size=$BonsaiModel) ..." -ForegroundColor Cyan
+
+# Ensure Python-based HF CLI output is UTF-8-safe on hosted Windows runners.
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
+
+# Expand "all" for family and size into concrete lists, then iterate.
+$families = if ($BonsaiFamily -eq "all") { @("bonsai25", "bonsai2", "bonsai", "ternary") } else { @($BonsaiFamily) }
+$sizes    = if ($BonsaiModel  -eq "all") { @("27B", "9B", "8B", "4B", "2B", "1.7B") } else { @($BonsaiModel) }
+foreach ($fam in $families) {
+    foreach ($sz in $sizes) {
+        if ($fam -ne "bonsai2" -and $sz -in @("9B", "2B")) { continue }
+        Download-GgufModel $fam $sz
+    }
+}
 
 # ── Done ──
 Write-Host ""
