@@ -12,6 +12,7 @@ Released-commit results; MTP is disabled in all native throughput rows. B580 SYC
 | `PQ2_0` | Intel Arc B580 12 GB | llama.cpp SYCL XMX (released commit) (Linux, prism-b12220) | 980.18 | 46.33 | [link](bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md) |
 | `PQ2_0` | Intel Arc B580 12 GB | llama.cpp SYCL baseline (Linux, prism-b12220) | 755.29 | 38.28 | [link](bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md) |
 | `PTQ1_0` | Intel Arc B580 12 GB | llama.cpp SYCL baseline (Linux, prism-b12220) | 756.59 | 38.27 | [link](bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md) |
+| `PQ2_0-mtp` (plain inference) | NVIDIA Tesla P100 16 GB | llama.cpp CUDA 12.9 (Windows, cefef7c + community Pascal patch) | 225.77 | 36.94 | [link](bonsai25/cuda-tesla-p100-16gb-windows.md) |
 | `PTQ1_0` | Intel Arc B580 12 GB | llama.cpp Vulkan baseline (Linux, prism-b12220) | 279.67 | 28.03 | [link](bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md) |
 | `PQ2_0-mtp` (plain inference) | Intel Arc Pro B50 16 GB | llama.cpp SYCL (Windows, prism-b10787) | 727.29 | 24.22 | [link](bonsai25/sycl-arc-pro-b50-16gb-windows.md) |
 | `PQ2_0` | Intel Arc B580 12 GB | llama.cpp Vulkan baseline (Linux, prism-b12220) | 369.86 | 12.50 | [link](bonsai25/sycl-vulkan-cpu-arc-b580-i7-8700-linux.md) |
