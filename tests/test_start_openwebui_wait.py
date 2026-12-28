@@ -2,8 +2,10 @@
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +30,7 @@ BACKENDS = {
 
 
 class StartOpenWebUIWait(unittest.TestCase):
-    def launch(self, backend, server, polls, code='000', **extra_env):
+    def _setup_demo(self, backend, server, polls, code='000', **extra_env):
         tmp = tempfile.TemporaryDirectory(prefix='bonsai-openwebui-test-')
         self.addCleanup(tmp.cleanup)
         demo = Path(tmp.name)
@@ -55,6 +57,10 @@ class StartOpenWebUIWait(unittest.TestCase):
                    BONSAI_FAMILY='ternary', BONSAI_BACKEND=backend, BONSAI_CTX='4096',
                    STUB_COUNT=str(demo / 'count'), LOADING_POLLS=str(polls),
                    LOADING_CODE=code, **extra_env)
+        return demo, env
+
+    def launch(self, backend, server, polls, code='000', **extra_env):
+        demo, env = self._setup_demo(backend, server, polls, code=code, **extra_env)
         result = subprocess.run(['sh', 'scripts/start_openwebui.sh'], cwd=demo, env=env,
                                 capture_output=True, text=True, timeout=60)
         return result.returncode, result.stdout + result.stderr
@@ -85,6 +91,43 @@ class StartOpenWebUIWait(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertIn('exited before it was ready', output)
         self.assertNotIn('/dev/null', output)
+
+    def test_signal_stops_wait_cleanly(self):
+        cases = [
+            ('own_server', 'exec /bin/sleep 50', '000'),
+            ('other_server_503', 'exit 1', '503'),
+        ]
+        for label, server, code in cases:
+            with self.subTest(case=label):
+                demo, env = self._setup_demo('llama', server, 100000, code=code)
+                (demo / '.venv/bin/sleep').write_text('#!/bin/sh\n/bin/sleep 0.05\n')
+                proc = subprocess.Popen(
+                    ['sh', 'scripts/start_openwebui.sh'],
+                    cwd=demo, env=env,
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                )
+                try:
+                    deadline = time.monotonic() + 10
+                    while time.monotonic() < deadline:
+                        if int((demo / 'count').read_text().strip() or '0') >= 2:
+                            break
+                        time.sleep(0.02)
+                    else:
+                        self.fail('launcher did not enter wait loop')
+                    proc.send_signal(signal.SIGINT)
+                    try:
+                        output, _ = proc.communicate(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        output, _ = proc.communicate()
+                        self.fail(f'launcher did not exit after SIGINT:\n{output}')
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
+                self.assertEqual(proc.returncode, 130, output)
+                self.assertNotIn('exited before it was ready', output)
+                self.assertEqual(output.count('Done.'), 1, output)
 
 
 if __name__ == '__main__':

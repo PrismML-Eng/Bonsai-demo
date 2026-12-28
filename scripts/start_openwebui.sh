@@ -134,7 +134,8 @@ cleanup() {
     fi
     info "Done."
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 # ── Wait for a model server we just started: name, PID, URL, log file ──
 # The URL only answers once the server is ready. How long that takes depends on
