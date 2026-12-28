@@ -54,10 +54,10 @@ PTQ1_0 and Q2_0 were not tested.
 |---|---:|
 | Decode, mean of 4 short prompts, up to 220 tokens each | 56-57 |
 | Decode at about 42,800 tokens of context, easy text with all drafts accepted | 53.0 |
-| Prefill, 1,000 new tokens | 198 |
+| Prefill, 1,000 new tokens | 192 |
 | Prefill, 42,186 tokens in one go | 186 |
 
-Decode with MTP depends on how many drafts are accepted: the four prompts ranged from 45 to 66 t/s. Output is not bit-identical to the unpatched
+Decode with MTP depends on how many drafts are accepted: the four prompts ranged from 45 to 67 t/s. Output is not bit-identical to the unpatched
 kernels. More measurements, method and limits: [Bonsai-2.5-27B-on-a-Tesla-P100](https://github.com/KorbenDallas501/Bonsai-2.5-27B-on-a-Tesla-P100).
 
 The patch, measurements and this report were made with AI coding agents under human supervision.
