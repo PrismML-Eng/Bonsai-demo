@@ -343,7 +343,15 @@ class Tools:
                 decoded = raw.decode("utf-8", errors="replace")
 
             media_type = ctype.split(";", 1)[0].strip().lower()
-            looks_html = "html" in media_type or decoded.lstrip().startswith(("<", "<!"))
+            # Raw READMEs and source files are served as text/plain and often start
+            # with a tag. The HTML parser would drop their line breaks and
+            # <placeholders>, so only a whole HTML document overrides a text type.
+            # XML types still use the parser, which condenses RSS and Atom feeds.
+            head = decoded.lstrip()[:14].lower()
+            plain_text = media_type.startswith("text/") and not media_type.endswith("xml")
+            looks_html = "html" in media_type or head.startswith(
+                ("<!doctype html", "<html") if plain_text else "<"
+            )
             supported_text = (
                 not media_type
                 or media_type.startswith("text/")
