@@ -82,6 +82,23 @@ class CodeInterpreterResultTests(unittest.TestCase):
             "/api/v1/files/example/content",
         )
 
+    def test_text_shown_next_to_an_image_still_reaches_the_model(self):
+        events = []
+
+        async def emitter(event):
+            events.append(event)
+
+        table = "month  revenue\n0   Jan      120\n1   Feb       95"
+        image = "![Output Image](/api/v1/files/example/content)"
+        for result in (f"{table}\n{image}", f"{image}\n{table}"):
+            with self.subTest(result=result):
+                events.clear()
+                response = code_tool._normalize_execution("", "", result)
+                asyncio.run(code_tool._attach_artifacts(response, emitter))
+
+                self.assertEqual(response, {"status": "success", "result": table})
+                self.assertEqual(len(events[0]["data"]["files"]), 1)
+
     def test_generated_image_has_model_fallback_without_event_emitter(self):
         response = code_tool._normalize_execution(
             "done",
