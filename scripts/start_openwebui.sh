@@ -134,7 +134,33 @@ cleanup() {
     fi
     info "Done."
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# ── Wait for a model server we just started: name, PID, URL, log file ──
+# The URL only answers once the server is ready. How long that takes depends on
+# the disk (minutes for a 27B on a slow one), so give up only if the server exits.
+# 503 means a model is loading. If our server is gone, another one already had the
+# port (e.g. start_llama_server.sh), so wait for that one instead.
+wait_for_model_server() {
+    step "Waiting for $1 to load the model ...${LOG_DIR:+ (log: $4)}"
+    while :; do
+        _alive=true
+        kill -0 "$2" 2>/dev/null || _alive=false
+        _code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "$3" 2>/dev/null || true)"
+        case "$_code" in
+            2*) break ;;
+            503) ;;
+            *)
+                if [ "$_alive" = false ]; then
+                    err "$1 exited before it was ready.${LOG_DIR:+ See $4}"
+                    exit 1
+                fi ;;
+        esac
+        sleep 1
+    done
+    info "$1 ready"
+}
 
 ensure_venv "$DEMO_DIR"
 
@@ -213,17 +239,9 @@ else
                 $_LLAMA_VERBOSE \
                 > "$_LLAMA_LOG" 2>&1 &
         fi
-        BG_PIDS="$BG_PIDS $!"
-        # Wait for it to be ready
-        _tries=0
-        while [ "$_tries" -lt 30 ]; do
-            if curl -fsS --max-time 1 "http://localhost:$LLAMA_PORT/health" >/dev/null 2>&1; then
-                break
-            fi
-            _tries=$((_tries + 1))
-            sleep 1
-        done
-        info "llama-server started on port $LLAMA_PORT"
+        _LLAMA_PID=$!
+        BG_PIDS="$BG_PIDS $_LLAMA_PID"
+        wait_for_model_server "llama-server" "$_LLAMA_PID" "http://localhost:$LLAMA_PORT/health" "$_LLAMA_LOG"
     else
         warn "Could not start llama-server (model or binary not found)."
     fi
@@ -266,22 +284,9 @@ if [ "$BONSAI_BACKEND" = "mlx" ]; then
                 --temp 0.5 --top-p 0.85 \
                 > "$_MLX_LOG" 2>&1 &
         fi
-        BG_PIDS="$BG_PIDS $!"
-        # Wait for MLX server to be ready (a 27B load can take a few minutes)
-        step "Waiting for MLX server to load model ..."
-        _tries=0
-        while [ "$_tries" -lt 120 ]; do
-            if curl -fsS --max-time 2 "http://localhost:$MLX_PORT/v1/models" >/dev/null 2>&1; then
-                break
-            fi
-            _tries=$((_tries + 1))
-            sleep 2
-        done
-        if curl -fsS --max-time 2 "http://localhost:$MLX_PORT/v1/models" >/dev/null 2>&1; then
-            info "MLX server ready on port $MLX_PORT"
-        else
-            warn "MLX server did not become ready in time (may still be loading)."
-        fi
+        _MLX_PID=$!
+        BG_PIDS="$BG_PIDS $_MLX_PID"
+        wait_for_model_server "MLX server" "$_MLX_PID" "http://localhost:$MLX_PORT/v1/models" "$_MLX_LOG"
     else
         warn "Skipping MLX server (model or mlx_lm not found)."
     fi
