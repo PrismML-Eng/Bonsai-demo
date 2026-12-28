@@ -99,7 +99,7 @@ echo "  API:  http://localhost:$PORT/v1/chat/completions"
 echo "  Press Ctrl+C to stop."
 echo ""
 
-NGL=$(bonsai_llama_ngl)
+NGL=$(bonsai_llama_ngl "$BACKEND")
 if [ -n "${BONSAI_NGL:-}" ]; then
     echo "  GPU:     -ngl $NGL (set via BONSAI_NGL)"
 else

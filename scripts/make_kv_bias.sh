@@ -131,7 +131,7 @@ EOF
 fi
 
 OUT="$DEMO_DIR/$GGUF_MODEL_DIR/${BONSAI_DISPLAY}-kv-bias.gguf"
-NGL=$(bonsai_llama_ngl)
+NGL=$(bonsai_llama_ngl "$(backend_from_bin "$BIN")")
 
 step "Computing K-cache mean-centering bias for ${BONSAI_DISPLAY} ..."
 "$BIN" -m "$MODEL" -f "$CORPUS" -o "$OUT" -ngl "$NGL" -c 512

@@ -354,22 +354,17 @@ bonsai_mmproj_offload_flag() {
 }
 
 # GPU layer offload: 99 = offload all layers to GPU, 0 = CPU only.
-# Override with BONSAI_NGL env var if needed.
+# Decides from the selected binary's backend ($1, from backend_from_bin),
+# matching the Windows launchers. Override with BONSAI_NGL env var if needed.
 bonsai_llama_ngl() {
     if [ -n "${BONSAI_NGL:-}" ]; then
         echo "$BONSAI_NGL"
     elif [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "x86_64" ]; then
         echo 0  # Intel Mac — no Metal
-    elif command -v nvidia-smi >/dev/null 2>&1 || command -v nvcc >/dev/null 2>&1; then
-        echo 99  # CUDA
-    elif command -v rocminfo >/dev/null 2>&1 || command -v hipcc >/dev/null 2>&1; then
-        echo 99  # ROCm/HIP
-    elif command -v vulkaninfo >/dev/null 2>&1; then
-        echo 99  # Vulkan
-    elif [ "$(uname -s)" = "Darwin" ]; then
-        echo 99  # Apple Silicon — Metal
+    elif [ "${1:-}" = "cpu" ]; then
+        echo 0  # bin/cpu
     else
-        echo 0   # CPU only
+        echo 99
     fi
 }
 

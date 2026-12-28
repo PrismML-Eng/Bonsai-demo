@@ -33,7 +33,7 @@ fi
 BIN_DIR="$(cd "$(dirname "$BIN")" && pwd)"
 export LD_LIBRARY_PATH="$BIN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
-NGL=$(bonsai_llama_ngl)
+NGL=$(bonsai_llama_ngl "$BACKEND")
 
 info "Model:  $MODEL"
 info "Binary: $BIN"
