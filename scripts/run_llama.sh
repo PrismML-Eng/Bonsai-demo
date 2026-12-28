@@ -32,6 +32,7 @@ fi
 # ── Library path for bundled shared libs (needed on Linux CUDA, harmless elsewhere) ──
 BIN_DIR="$(cd "$(dirname "$BIN")" && pwd)"
 export LD_LIBRARY_PATH="$BIN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+[ ! -f "$BIN_DIR/libggml-cuda.so" ] || bonsai_check_cuda_runtime "$BIN_DIR" llama-cli
 
 NGL=$(bonsai_llama_ngl)
 

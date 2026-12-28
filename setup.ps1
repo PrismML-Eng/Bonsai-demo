@@ -457,9 +457,16 @@ if ($GpuType -eq "hip") {
     try {
         Invoke-WebRequest -Uri $DllUrl -OutFile $DllZip -UseBasicParsing
         Expand-Archive -Path $DllZip -DestinationPath $BinDir -Force
-        Remove-Item $DllZip -Force
+        $CudaMajor = ($CudaTag -split '\.')[0]
+        foreach ($Dll in @("cudart64_${CudaMajor}.dll", "cublas64_${CudaMajor}.dll", "cublasLt64_${CudaMajor}.dll")) {
+            if (-not (Test-Path (Join-Path $BinDir $Dll) -PathType Leaf)) {
+                throw "CUDA runtime archive is missing $Dll."
+            }
+        }
     } catch {
-        Write-Host "[WARN] Could not download CUDA DLLs. You may need to install CUDA toolkit." -ForegroundColor Yellow
+        throw "CUDA runtime installation failed ($DllAsset): $_ Re-run setup.ps1 before launching."
+    } finally {
+        Remove-Item $DllZip -Force -ErrorAction SilentlyContinue
     }
 } elseif ($GpuType -eq "vulkan") {
     $BinDir = Join-Path $PSScriptRoot "bin\vulkan"

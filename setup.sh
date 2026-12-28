@@ -194,7 +194,7 @@ case "$OS" in
 
         # GPU toolkit check (non-fatal)
         if command -v nvcc >/dev/null 2>&1 || command -v nvidia-smi >/dev/null 2>&1; then
-            info "NVIDIA CUDA toolkit detected."
+            info "NVIDIA tooling detected; the selected binary also needs matching CUDA runtime libraries."
         elif command -v rocminfo >/dev/null 2>&1 || command -v rocm-smi >/dev/null 2>&1 || command -v hipcc >/dev/null 2>&1; then
             info "AMD ROCm toolkit detected."
         else
