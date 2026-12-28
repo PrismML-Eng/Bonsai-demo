@@ -45,7 +45,7 @@ auth=""
 [ -n "$token" ] && auth="Authorization: Bearer $token"
 
 # List the repo's GGUF files (name and size) through the Hub API.
-listing="$(curl -sf ${auth:+-H "$auth"} "https://huggingface.co/api/models/$repo/tree/$revision" 2>/dev/null || true)"
+listing="$(curl -sfL ${auth:+-H "$auth"} "https://huggingface.co/api/models/$repo/tree/$revision" 2>/dev/null || true)"
 if [ -z "$listing" ]; then
     echo "[ERR] cannot read $repo (revision $revision). Private repo? Pass --token or set HF_TOKEN." >&2
     exit 1
@@ -69,7 +69,8 @@ fi
 [ -n "$dest" ] || dest="$DEMO_DIR/models/$(basename "$repo")"
 mkdir -p "$dest"
 
-# Exact names are passed as-is; anything with '*' becomes an --include pattern.
+# Split exact filenames and --include patterns into separate hf download calls
+# because hf ignores --include when positional filenames are also given.
 names=""; includes=""
 for arg in "$@"; do
     case "$arg" in
@@ -83,8 +84,13 @@ for arg in "$@"; do
 done
 
 echo "==> downloading from $repo into $dest"
-# shellcheck disable=SC2086
-hf download "$repo" $names $includes --revision "$revision" --local-dir "$dest" ${token:+--token "$token"} >/dev/null
+set -f
+for sel in "$names" "$includes"; do
+    [ -n "$sel" ] || continue
+    # shellcheck disable=SC2086
+    hf download "$repo" $sel --revision "$revision" --local-dir "$dest" ${token:+--token "$token"} >/dev/null
+done
+set +f
 
 echo ""
 echo "GGUF files in $dest:"
