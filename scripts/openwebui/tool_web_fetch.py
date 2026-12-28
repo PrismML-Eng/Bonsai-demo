@@ -8,6 +8,7 @@ import gzip
 import html
 import io
 import ipaddress
+import itertools
 import re
 import socket
 import string
@@ -56,6 +57,10 @@ _META_CHARSET_RE = re.compile(
 )
 
 
+class _Preformatted(str):
+    """Text from inside <pre>, where line breaks and indentation are content."""
+
+
 class _ReadableHTMLParser(HTMLParser):
     """Extract likely article text while discarding page chrome.
 
@@ -75,6 +80,7 @@ class _ReadableHTMLParser(HTMLParser):
         self.focus_link_chars = 0
         self.content_depth = 0
         self.link_depth = 0
+        self.pre_depth = 0
         self.drop_tag = None
         self.drop_depth = 0
         self.in_title = False
@@ -114,6 +120,8 @@ class _ReadableHTMLParser(HTMLParser):
             self.content_depth += 1
         if tag == "a":
             self.link_depth += 1
+        if tag == "pre":
+            self.pre_depth += 1
         if tag in _BLOCK_TAGS:
             self._break()
 
@@ -133,6 +141,8 @@ class _ReadableHTMLParser(HTMLParser):
             self._break()
         if tag == "a" and self.link_depth:
             self.link_depth -= 1
+        if tag == "pre" and self.pre_depth:
+            self.pre_depth -= 1
         if tag in _CONTENT_TAGS and self.content_depth:
             self.content_depth -= 1
 
@@ -148,8 +158,9 @@ class _ReadableHTMLParser(HTMLParser):
             return
         visible = re.sub(r"\s+", " ", data)
         size = len(visible.strip())
-        if not size:
-            return
+        if self.pre_depth:
+            visible = _Preformatted(data.replace("\xa0", " "))
+        # Blank data is kept too: it is the space in "<b>a</b> <b>b</b>".
         self.all_parts.append(visible)
         self.all_chars += size
         if self.link_depth:
@@ -161,11 +172,24 @@ class _ReadableHTMLParser(HTMLParser):
                 self.focus_link_chars += size
 
 
+def _tidy_lines(text: str) -> str:
+    """Drop trailing spaces and extra blank lines, but keep indentation."""
+    text = "\n".join(line.rstrip() for line in text.splitlines())
+    return re.sub(r"\n{3,}", "\n\n", text).strip("\n")
+
+
 def _normalize_text(parts) -> str:
-    text = html.unescape("".join(parts)).replace("\r", "\n")
-    text = re.sub(r"[ \t\f\v]+", " ", text)
-    text = "\n".join(line.strip() for line in text.splitlines())
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+    """Join parser output, collapsing spaces everywhere except inside <pre>."""
+    chunks = []
+    for preformatted, group in itertools.groupby(
+        parts, lambda part: isinstance(part, _Preformatted)
+    ):
+        text = "".join(group)
+        if not preformatted:
+            text = re.sub(r"[ \t\f\v]+", " ", html.unescape(text))
+            text = re.sub(r"^ | $", "", text, flags=re.MULTILINE)
+        chunks.append(text)
+    return _tidy_lines("".join(chunks))
 
 
 def _extract_readable_html(source: str):
@@ -414,7 +438,10 @@ class Tools:
                         f"links ({link_density:.0%} link text), not readable evidence."
                     )
             elif supported_text:
-                text = _normalize_text([decoded])
+                if media_type == "application/json":
+                    # Indentation means nothing here and uses up MAX_CHARS.
+                    decoded = "\n".join(map(str.lstrip, decoded.splitlines()))
+                text = _tidy_lines(decoded)
                 title = ""
                 published = ""
                 if len(text) < MIN_READABLE_CHARS:
