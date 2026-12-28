@@ -57,6 +57,38 @@ class WebFetchTests(unittest.TestCase):
                 "https://example.com/article", __chat_id__=chat_id
             )
 
+    def test_non_ascii_url_is_percent_encoded(self):
+        opened = []
+
+        class _Recorder(_Opener):
+            def open(self, request, timeout):
+                opened.append(request.full_url)
+                return self.response
+
+        opener = _Recorder(_Response("<p>" + "Readable text. " * 30 + "</p>"))
+        with (
+            mock.patch.object(web_fetch, "_check_url_public", return_value=None),
+            mock.patch.object(web_fetch.urllib.request, "build_opener", return_value=opener),
+        ):
+            for url in (
+                "https://ja.wikipedia.org/wiki/\u6771\u4eac",
+                "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC",
+                "https://example.com/a b?q=stra\u00dfe&x=%20",
+                "https://m\u00fcnchen.de/",
+                "https://example.\u0440\u0444:8443/path",
+                "https://user:pass@m\u00fcnchen.de/path",
+            ):
+                result = web_fetch.Tools().fetch_url(url, __chat_id__=url)
+                self.assertNotIn("Redirected from", result)
+        self.assertEqual(opened, [
+            "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC",
+            "https://ja.wikipedia.org/wiki/%E6%9D%B1%E4%BA%AC",
+            "https://example.com/a%20b?q=stra%C3%9Fe&x=%20",
+            "https://xn--mnchen-3ya.de/",
+            "https://example.xn--p1ai:8443/path",
+            "https://user:pass@xn--mnchen-3ya.de/path",
+        ])
+
     def test_prefers_article_and_returns_source_metadata(self):
         body = " ".join(
             [

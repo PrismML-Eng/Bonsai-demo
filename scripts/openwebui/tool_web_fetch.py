@@ -9,6 +9,7 @@ import io
 import ipaddress
 import re
 import socket
+import string
 import threading
 import urllib.error
 import urllib.parse
@@ -228,6 +229,22 @@ def _is_public_ip(ip_str: str) -> bool:
     return ip.is_global
 
 
+def _ascii_url(url):
+    """Percent-encode what http.client rejects (spaces, non-ASCII) and punycode
+    an international host. Existing escapes are kept."""
+    url = url.strip()
+    parts = urllib.parse.urlsplit(url)
+    if not parts.netloc.isascii():
+        userinfo, sep, hostport = parts.netloc.rpartition("@")
+        if not hostport.startswith("["):
+            host, colon, port = hostport.partition(":")
+            if host and not host.isascii():
+                host = host.encode("idna").decode("ascii")
+                netloc = f"{userinfo}{sep}{host}{colon}{port}"
+                url = urllib.parse.urlunsplit(parts._replace(netloc=netloc))
+    return urllib.parse.quote(url, safe=string.punctuation)
+
+
 def _check_url_public(url):
     """Return an error string if the URL is unsafe to fetch, else None."""
     parts = urllib.parse.urlsplit(url)
@@ -300,6 +317,10 @@ class Tools:
             # 302 to an internal address). NOTE: this validates then connects, so it
             # is not proof against DNS rebinding (the IP changing between check and
             # connect) - acceptable for a local demo tool, not a hardened proxy.
+            try:
+                url = _ascii_url(url)
+            except ValueError as e:
+                return f"Fetch failed: {e}"
             current = url
             raw = b""
             ctype = ""
