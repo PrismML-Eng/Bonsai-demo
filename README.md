@@ -19,6 +19,10 @@ Backend and model format compatibility: [BACKEND-SUPPORT.md](BACKEND-SUPPORT.md)
   <a href="https://huggingface.co/collections/prism-ml/bonsai-25-27b">Collection</a>
 </p>
 
+<p align="center">
+  <a href="https://paperswithcode.co/api/v1/papers/133908/leaderboard-badge-link?eval=50961"><img src="https://paperswithcode.co/api/v1/papers/133908/leaderboard-badge.svg?eval=50961&amp;live=1" alt="Bonsai 2.5 27B on the Papers with Code BFCL v3 leaderboard"></a>
+</p>
+
 ---
 
 Run **Bonsai 2.5 27B**, and the **Bonsai 2** family (2B, 4B, 9B, 27B), locally on Mac (Metal),

@@ -12,11 +12,29 @@
 
 ## The model allocates huge memory or the machine freezes at startup
 
-Older revisions defaulted to llama.cpp's `-c 0`, which uses the model's full training context (262K on the 27B) regardless of available memory and could exhaust it on constrained machines. The scripts now always use a RAM-tiered context instead; `BONSAI_CTX=0` maps to that same safe default rather than `-c 0`. If you still hit memory pressure, pin a smaller context:
+Older revisions defaulted to llama.cpp's `-c 0`, which uses the model's full training context (262K on the 27B) regardless of available memory and could exhaust it on constrained machines. The scripts now always use a RAM-tiered context instead; `BONSAI_CTX=0` maps to that same RAM-based default rather than `-c 0`. If you still hit memory pressure, pin a smaller context:
 
 ```bash
 BONSAI_CTX=8192 ./scripts/start_llama_server.sh
 ```
+
+The RAM tier is not a GPU memory fit check. With GPU offload, model weights,
+KV cache, the vision projector, and compute buffers compete for VRAM. A large
+system-RAM configuration can therefore select too much context for a smaller GPU.
+Start with 8192 and increase after checking memory usage and speed; even a
+successful load can spill into shared memory and become much slower. This is
+especially relevant to 8 GB cards. 8192 is a starting point, not a fit guarantee.
+
+In PowerShell:
+
+```powershell
+$env:BONSAI_CTX = "8192"
+.\scripts\start_llama_server.ps1
+```
+
+For longer contexts on tight hardware, see the [mean-centered 4-bit KV-cache
+workflow](KV-CACHE.md#better-quality-the-mean-centering-bias). It trades memory for
+other costs and does not guarantee higher speed.
 
 ## Missing CUDA runtime libraries
 
