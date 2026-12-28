@@ -357,9 +357,11 @@ class Tools:
 
             if not raw:
                 return "Fetch failed: the page returned an empty body."
+            if charset.lower() in {"iso-8859-1", "latin-1", "latin1"}:
+                charset = "cp1252"
             try:
                 decoded = raw.decode(charset, errors="replace")
-            except LookupError:
+            except (LookupError, UnicodeError):
                 decoded = raw.decode("utf-8", errors="replace")
 
             media_type = ctype.split(";", 1)[0].strip().lower()

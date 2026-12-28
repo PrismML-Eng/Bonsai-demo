@@ -149,6 +149,31 @@ class WebFetchTests(unittest.TestCase):
 
                 self.assertIn(sentence, result)
 
+    def test_unusable_declared_charset_falls_back_to_utf8(self):
+        sentence = "Readable fallback text for pages with unusable codec names. "
+        for codec in ("idna", "undefined"):
+            with self.subTest(codec=codec):
+                body = (
+                    f'<html><head><meta charset="{codec}"></head>'
+                    f"<body><p>{sentence * 10}</p></body></html>"
+                ).encode("utf-8") + b"\xff"
+
+                result = self._fetch_with_response(_Response(body, "text/html"), f"bad-{codec}")
+
+                self.assertIn(sentence, result)
+
+    def test_iso_8859_1_uses_cp1252_for_windows_punctuation(self):
+        sentence = "“Smart quotes” — and older Windows-1252 punctuation. "
+        page = (
+            '<html><head><meta charset="iso-8859-1"></head>'
+            f"<body><p>{sentence * 10}</p></body></html>"
+        )
+        body = page.encode("cp1252")
+
+        result = self._fetch_with_response(_Response(body, "text/html"), "iso-8859-1")
+
+        self.assertIn("“Smart quotes” —", result)
+
     def test_navigation_only_page_is_rejected_and_does_not_consume_quota(self):
         links = "".join(
             f'<a href="/{i}">Navigation destination number {i}</a>' for i in range(30)
