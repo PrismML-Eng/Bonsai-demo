@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import HTTPServer, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -47,7 +47,7 @@ class LogProxyTests(unittest.TestCase):
         first = Mock(
             status=200,
             headers={"Content-Type": "text/event-stream"},
-            read=io.BytesIO(stream).read,
+            read1=io.BytesIO(stream).read1,
         )
         second = Mock(status=200, headers={}, read=Mock(return_value=b"{}"))
         messages = [{"role": "user", "content": "What is the weather?"}]
@@ -152,7 +152,7 @@ class LogProxyTests(unittest.TestCase):
         first = Mock(
             status=200,
             headers={"Content-Type": "text/event-stream"},
-            read=io.BytesIO(stream).read,
+            read1=io.BytesIO(stream).read1,
         )
         second = Mock(status=200, headers={}, read=Mock(return_value=b"{}"))
         messages = [{"role": "user", "content": "Write the game."}]
@@ -268,6 +268,93 @@ class LogProxyTests(unittest.TestCase):
                     client.close()
                     worker.join()
                 self.assertLess(time.time() - start, 2.0)
+
+    def test_stream_is_relayed_while_the_server_is_generating(self):
+        """An event reaches the client when the server sends it, not once 4096 bytes have piled up."""
+        release = threading.Event()
+
+        def send(write):
+            write(self._event("one"))
+            release.wait(10)
+            write(self._event("two"))
+            write(b"")
+
+        def receive(response):
+            try:
+                first = response.readline()
+            except TimeoutError:
+                self.fail("the first event was held back while the server was generating")
+            finally:
+                release.set()
+            return first + response.read()
+
+        body, record = self._relay(send, receive)
+        self.assertEqual(body, self._event("one") + self._event("two"))
+        self.assertEqual(record["response_message"]["content"], "onetwo")
+
+    def test_cut_stream_keeps_what_the_server_sent(self):
+        """The server drops the connection mid-reply: the client and wire.jsonl keep every event sent before the cut,
+        and the closing finish_reason=length event is readable."""
+        words = ["word%d " % i for i in range(40)]
+
+        def send(write):
+            for word in words:
+                write(self._event(word))   # no terminating chunk: the connection closes here
+
+        body, record = self._relay(send, lambda response: response.read())
+        events = [
+            json.loads(line[len("data: "):])["choices"][0]
+            for line in body.decode().splitlines()
+            if line.startswith("data: {")
+        ]
+        self.assertEqual([e["delta"].get("content") for e in events], words + [None])
+        self.assertEqual(events[-1]["finish_reason"], "length")
+        self.assertEqual(record["response_message"]["content"], "".join(words))
+        self.assertEqual(record["finish_reason"], "length")
+
+    @staticmethod
+    def _event(text):
+        return b"data: %s\n\n" % json.dumps({"choices": [{"delta": {"content": text}}]}).encode()
+
+    def _relay(self, send, receive):
+        """Proxy one streamed reply from a local server. send(write) sends it, one HTTP chunk per write, and the
+        connection then closes. Returns receive(client response) and the wire.jsonl record."""
+
+        class Upstream(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                send(lambda data: self.wfile.write(b"%X\r\n%s\r\n" % (len(data), data)))
+                self.close_connection = True
+
+        with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Upstream) as upstream:
+            script = Path(__file__).with_name("logproxy.py")
+            log = Path(tmp) / "log.jsonl"
+            args = [str(script), "0", "127.0.0.1", str(upstream.server_port), str(log)]
+            with patch.object(sys, "argv", args), patch.dict(os.environ, {}, clear=True):
+                handler = runpy.run_path(str(script))["H"]
+            with HTTPServer(("127.0.0.1", 0), handler) as server:
+                workers = [threading.Thread(target=s.handle_request) for s in (upstream, server)]
+                for worker in workers:
+                    worker.start()
+                client = http.client.HTTPConnection(*server.server_address, timeout=5)
+                try:
+                    request = {"messages": [{"role": "user", "content": "hi"}], "stream": True}
+                    client.request("POST", "/v1/chat/completions", json.dumps(request))
+                    received = receive(client.getresponse())
+                finally:
+                    client.close()
+                    for worker in workers:
+                        worker.join()
+            return received, json.loads(log.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

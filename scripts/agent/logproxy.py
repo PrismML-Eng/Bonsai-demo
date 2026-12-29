@@ -289,7 +289,7 @@ class H(BaseHTTPRequestHandler):
                 # and continues with its normal "response was truncated" nudge.
                 try:
                     while True:
-                        buf=r.read(4096)
+                        buf=r.read1(4096)   # what has arrived; read(4096) would wait for 4096 bytes
                         if not buf: break
                         chunks.append(buf)
                         self.wfile.write(("%X\r\n"%len(buf)).encode()+buf+b"\r\n"); self.wfile.flush()
