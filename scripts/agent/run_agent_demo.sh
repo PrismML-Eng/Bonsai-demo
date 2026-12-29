@@ -192,7 +192,8 @@ MADE_HOME=1
 # with hermes_prism_oneshot_max_turns.patch the config value is honoured, so pin 90 to keep those runs reproducible
 [ "${GAME_MAXTOK_FROM_SERVER:-0}" = 1 ] || FORCE_TURNS="${AGENT_MAX_TURNS:-90}"
 [ -n "${AGENT_MAX_TURNS:-}" ] && FORCE_TURNS="$AGENT_MAX_TURNS"
-sed ${FORCE_TURNS:+-e "s/^  max_turns: [0-9]*/  max_turns: ${FORCE_TURNS}/"} ${AGENT_COMPACT_THRESHOLD:+-e "s/^  threshold: .*/  threshold: ${AGENT_COMPACT_THRESHOLD}/"} -e "s/^  default: .*/  default: ${MODEL}/" -e "s#base_url: http://localhost:[0-9]*/v1#base_url: ${BASE}#" -e "s/^  context_length: .*/  context_length: ${CTX}/" ${CFG_MAXTOK:+-e "s/^  max_tokens: .*/  max_tokens: ${CFG_MAXTOK}/"} "$CFG" > "$HH/config.yaml"
+MODEL_SED=$(printf '%s' "$MODEL" | sed 's|[\\/&]|\\&|g')   # vLLM reports org/name or a path as the id; escape it for the s/// below
+sed ${FORCE_TURNS:+-e "s/^  max_turns: [0-9]*/  max_turns: ${FORCE_TURNS}/"} ${AGENT_COMPACT_THRESHOLD:+-e "s/^  threshold: .*/  threshold: ${AGENT_COMPACT_THRESHOLD}/"} -e "s/^  default: .*/  default: ${MODEL_SED}/" -e "s#base_url: http://localhost:[0-9]*/v1#base_url: ${BASE}#" -e "s/^  context_length: .*/  context_length: ${CTX}/" ${CFG_MAXTOK:+-e "s/^  max_tokens: .*/  max_tokens: ${CFG_MAXTOK}/"} "$CFG" > "$HH/config.yaml"
 # Vision mode, enforced in the run's config. Hermes routes images by agent.image_input_mode (auto | native | text; in auto
 # it follows model.supports_vision), so the mode is set explicitly: a config that declares supports_vision cannot send
 # screenshots in caption mode, and one that says text cannot caption in screenshot mode.

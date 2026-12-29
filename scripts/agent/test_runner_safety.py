@@ -40,13 +40,20 @@ if os.environ.get("TEST_RACE"):
     target = pathlib.Path(os.environ["AGENT_WORKSPACE_ROOT"]) / "test-run"
     target.mkdir(parents=True, exist_ok=True)
     (target / "sentinel").write_text("keep")
-print(json.dumps({"data": [{"id": "test-model"}]} if sys.argv[-1].endswith("/v1/models") else
+print(json.dumps({"data": [{"id": os.environ.get("TEST_MODEL_ID", "test-model")}]} if sys.argv[-1].endswith("/v1/models") else
     {"default_generation_settings": {"n_ctx": 131072, "params": {"seed": 42}}, "total_slots": 1}))
 ''')
         curl.chmod(0o755)
+        # Stand in for the one Hermes function the runner calls before launch.
+        hermes = self.root / "hermes" / "agent"
+        hermes.mkdir(parents=True)
+        (hermes / "__init__.py").touch()
+        (hermes / "image_routing.py").write_text(
+            "def decide_image_input_mode(provider, model, cfg):\n    return cfg['agent']['image_input_mode']\n")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_")}
         self.env.update(PATH=str(self.fake) + os.pathsep + os.environ["PATH"],
-                        AGENT_WORKSPACE_ROOT=str(self.workspace), AGENT_TRACE="0", AGENT_SEED="42")
+                        AGENT_WORKSPACE_ROOT=str(self.workspace), AGENT_TRACE="0", AGENT_SEED="42",
+                        PYTHONPATH=os.pathsep.join(filter(None, [str(hermes.parent), os.environ.get("PYTHONPATH")])))
 
     def run_task(self, task=None, mode_args=None):
         return subprocess.run(
@@ -123,6 +130,21 @@ print(json.dumps({"data": [{"id": "test-model"}]} if sys.argv[-1].endswith("/v1/
         workspace = self.demo / "agent-runs" / "test-run" / "workspace"
         self.assertTrue(workspace.is_symlink())
         self.assertEqual((workspace / "TASK.md").read_text(), "Test task")
+
+    def test_model_id_is_written_to_config_unchanged(self):
+        (self.agent / "daemonize.py").write_text(
+            "import os, pathlib, sys\npathlib.Path(sys.argv[1]).write_text(str(os.getppid()))\n")
+        sleep = self.fake / "sleep"
+        sleep.write_text("#!/bin/sh\nexit 0\n")
+        sleep.chmod(0o755)
+        for name, model in [("alias", "bonsai2-27b"), ("repo", "prism-ml/Ternary-Bonsai-27B"),
+                            ("path", "/models/R&D/bonsai")]:
+            with self.subTest(model=model):
+                self.env["TEST_MODEL_ID"] = model
+                result = self.run_task(mode_args=["task", str(self.task), name])
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                config = (self.demo / "agent-runs" / name / "home" / "config.yaml").read_text()
+                self.assertIn(f"\n  default: {model}\n", config)
 
     def test_failed_launch_removes_everything_it_created(self):
         # daemonize stub records a pid that is not running: the startup check must fail and clean up
