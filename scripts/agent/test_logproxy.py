@@ -16,6 +16,26 @@ from unittest.mock import Mock, patch
 
 
 class LogProxyTests(unittest.TestCase):
+    def test_unicode_separators_in_streamed_content(self):
+        script = Path(__file__).with_name("logproxy.py")
+        args = [str(script), "0", "127.0.0.1", "1", "unused.jsonl"]
+        with patch.object(sys, "argv", args), patch.dict(os.environ, {}, clear=True):
+            parse = runpy.run_path(str(script))["parse_response"]
+
+        text = "first\u2028second\u2029third\u0085last"
+        chunk = {"choices": [{"delta": {"content": text}}]}
+        for newline in ("\n", "\r\n", "\r"):
+            with self.subTest(newline=newline):
+                stream = (newline * 2).join([
+                    "data: " + json.dumps(chunk, ensure_ascii=False),
+                    'data: {"choices":[{"delta":{"content":"!"},"finish_reason":"stop"}]}',
+                    "data: [DONE]",
+                ])
+                _, finish, message, streamed = parse(stream.encode())
+                self.assertTrue(streamed)
+                self.assertEqual(finish, "stop")
+                self.assertEqual(message["content"], text + "!")
+
     def test_streamed_tool_call_reasoning_is_restored(self):
         reasoning = "Check the weather."
         call = {

@@ -24,7 +24,8 @@ def parse_response(raw:bytes):
     except Exception:
         pass
     content=""; reasoning=""; tools={}; usage=None; finish=None; timings=None
-    for line in txt.splitlines():
+    # SSE lines end at CR, LF or CRLF. Unicode separators can be JSON string data.
+    for line in _re.split(r"\r\n?|\n", txt):
         if not line.startswith("data:"): continue
         p=line[5:].strip()
         if not p or p=="[DONE]": continue
