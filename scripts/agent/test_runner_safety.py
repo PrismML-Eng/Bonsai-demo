@@ -1,4 +1,4 @@
-"""Lightweight runner regressions; no Hermes, network, or model required.
+"""Lightweight runner regressions; requires PyYAML (no Hermes, network, or model required).
 
 Run: python3 scripts/agent/test_runner_safety.py
 """
