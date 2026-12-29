@@ -252,15 +252,16 @@ def seed_model(api, model_id, vision, native_tools, backend):
     if native_tools:
         # llama-server is started with --jinja and emits OpenAI tool_calls.
         payload["params"]["function_calling"] = "native"
+    quoted_id = urllib.parse.quote(model_id)
     try:
-        existing = api.request("GET", f"/api/v1/models/model?id={model_id}")
+        existing = api.request("GET", f"/api/v1/models/model?id={quoted_id}")
         # Re-seeding must not turn tools back on after a user disabled them,
         # drop a search server someone attached, or broaden access permissions.
         if "toolIds" in (existing.get("meta") or {}):
             payload["meta"]["toolIds"] = existing["meta"]["toolIds"]
         if "access_grants" in existing:
             payload["access_grants"] = existing["access_grants"]
-        api.request("POST", f"/api/v1/models/model/update?id={model_id}", payload)
+        api.request("POST", f"/api/v1/models/model/update?id={quoted_id}", payload)
         log(f"model updated: {model_id} (vision={vision}, native_tools={native_tools})")
     except urllib.error.HTTPError:
         try:

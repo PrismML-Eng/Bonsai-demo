@@ -128,6 +128,19 @@ class SeedOpenWebUITests(unittest.TestCase):
             self.assertEqual(params["top_k"], 20)
             self.assertEqual(params["min_p"], 0.05)
 
+    def test_seed_model_quotes_model_id_in_query_params(self):
+        seed = _load_seed_module()
+        api = _ApiRecorder()
+        model_id = "/Users/me/My Models/Bonsai 27B & v2#1.gguf"
+
+        seed.seed_model(api, model_id, vision=False, native_tools=True, backend="llama.cpp")
+
+        expected_id = "/Users/me/My%20Models/Bonsai%2027B%20%26%20v2%231.gguf"
+        self.assertEqual(api.calls[0][0], "GET")
+        self.assertEqual(api.calls[0][1], f"/api/v1/models/model?id={expected_id}")
+        self.assertEqual(api.calls[1][0], "POST")
+        self.assertEqual(api.calls[1][1], f"/api/v1/models/model/update?id={expected_id}")
+
 
 if __name__ == "__main__":
     unittest.main()
