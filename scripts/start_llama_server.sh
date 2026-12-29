@@ -87,6 +87,7 @@ fi
 
 BIN_DIR="$(cd "$(dirname "$BIN")" && pwd)"
 export LD_LIBRARY_PATH="$BIN_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+[ ! -f "$BIN_DIR/libggml-cuda.so" ] || bonsai_check_cuda_runtime "$BIN_DIR"
 
 echo ""
 echo "=== llama.cpp server (GGUF) ==="

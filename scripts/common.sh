@@ -300,6 +300,29 @@ warn()  { printf "${_CLR_YELLOW}[WARN]${_CLR_RESET} %s\n" "$*"; }
 err()   { printf "${_CLR_RED}[ERR]${_CLR_RESET}  %s\n" "$*" >&2; }
 step()  { printf "${_CLR_CYAN}==>    %s${_CLR_RESET}\n" "$*"; }
 
+# Diagnose runtime dependencies without loading a model. A CUDA-capable driver
+# does not imply that libcudart/cuBLAS are installed. Check the backend too:
+# dynamically loaded backends may be absent from llama-server's ldd output.
+bonsai_check_cuda_runtime() (
+    [ "$(uname -s)" = Linux ] || return 0
+    command -v ldd >/dev/null 2>&1 || return 0
+    _cuda_dir=$1
+    _missing=""
+    for _file in "$_cuda_dir/${2:-llama-server}" "$_cuda_dir/libggml-cuda.so"; do
+        [ -f "$_file" ] || continue
+        _deps=$(LD_LIBRARY_PATH="$_cuda_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ldd "$_file" 2>/dev/null || true)
+        _missing="$_missing
+$(printf '%s\n' "$_deps" | sed -n '/=> not found/p')"
+    done
+    if printf '%s\n' "$_missing" | grep -q '=> not found'; then
+        warn "CUDA binary dependencies are missing:"
+        printf '%s\n' "$_missing" | sed '/^[[:space:]]*$/d' >&2
+        warn "Install the matching CUDA runtime (including cuBLAS), or add its existing library directory to LD_LIBRARY_PATH."
+        warn "See FAQ.md: Missing CUDA runtime libraries. A newer driver alone does not provide these libraries."
+    fi
+    return 0
+)
+
 # ── Default context: a predictable RAM-tiered cap.
 # We deliberately do NOT use llama.cpp's -c 0: that means "use the model's full
 # training context" (262144 on the 27B) and is memory-unaware, so with -ngl it

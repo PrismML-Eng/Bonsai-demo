@@ -6,6 +6,7 @@
 - [The model allocates huge memory or the machine freezes at startup](#the-model-allocates-huge-memory-or-the-machine-freezes-at-startup)
 - [M5 Mac on macOS 26.2/26.3: Metal compile errors, then out-of-memory](#m5-mac-on-macos-262263-metal-compile-errors-then-out-of-memory)
 - [Windows setup selects Vulkan or CPU instead of CUDA](#windows-setup-selects-vulkan-or-cpu-instead-of-cuda)
+- [Missing CUDA runtime libraries](#missing-cuda-runtime-libraries)
 - [CUDA source build runs out of memory or freezes](#cuda-source-build-runs-out-of-memory-or-freezes)
 - [Metal fails to initialize on Apple M5 (macOS 26.2–26.4)](#metal-fails-to-initialize-on-apple-m5-macos-262264)
 
@@ -34,6 +35,32 @@ $env:BONSAI_CTX = "8192"
 For longer contexts on tight hardware, see the [mean-centered 4-bit KV-cache
 workflow](KV-CACHE.md#better-quality-the-mean-centering-bias). It trades memory for
 other costs and does not guarantee higher speed.
+
+## Missing CUDA runtime libraries
+
+`nvidia-smi` reports driver capability, not whether the runtime libraries required
+by the downloaded binary are installed. Linux errors such as `libcudart.so.12`
+or `libcudart.so.13: cannot open shared object file` require the matching CUDA
+runtime and cuBLAS libraries. Install them following NVIDIA's
+[Linux guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/).
+On [WSL](https://docs.nvidia.com/cuda/wsl-user-guide/), use the WSL toolkit
+instructions; do not install a Linux NVIDIA driver inside WSL.
+
+If the correct libraries are already installed, add their actual directory to
+`LD_LIBRARY_PATH`. For example, only for a CUDA 13.3 installation at this path:
+
+```sh
+LD_LIBRARY_PATH="/usr/local/cuda-13.3/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+  ./scripts/start_llama_server.sh
+```
+
+Do not symlink CUDA 13 libraries to CUDA 12 names. Deleting Python environments
+or clearing the uv cache does not fix native runtime dependencies.
+
+On Windows, the release's CUDA binary ZIP and its matching `cudart-llama-bin-win-cuda-*.zip`
+are separate downloads. `setup.ps1` installs both into `bin\cuda`; if installing
+manually, extract both matching archives into that directory. Keep the CUDA
+major versions matched. Re-run setup if its runtime download failed.
 
 ## M5 Mac on macOS 26.2/26.3: Metal compile errors, then out-of-memory
 

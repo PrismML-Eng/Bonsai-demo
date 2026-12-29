@@ -13,14 +13,18 @@ PWSH = shutil.which('pwsh')
 RUN = '''
 function global:Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) Set-Content $OutFile x }
 function global:Expand-Archive { param($Path, $DestinationPath, [switch]$Force)
-    Set-Content (Join-Path $DestinationPath "llama-cli.exe") x }
+    Set-Content (Join-Path $DestinationPath "llama-cli.exe") x
+    foreach ($dll in @("cudart64_13.dll", "cublas64_13.dll", "cublasLt64_13.dll")) {
+        if ($env:TEST_MISSING_CUDA_DLL -ne $dll) { Set-Content (Join-Path $DestinationPath $dll) x }
+    }
+}
 & ./setup.ps1
 '''
 
 
 @unittest.skipUnless(PWSH and os.name == 'posix', 'needs pwsh and POSIX fake tools')
 class WindowsSetup(unittest.TestCase):
-    def run_setup(self, backend):
+    def run_setup(self, backend, missing_dll=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             tools = root / 'tools'
@@ -51,13 +55,24 @@ done
             env = {k: v for k, v in os.environ.items()
                    if not k.startswith('BONSAI_') and k != 'HIP_PATH'}
             env.update(PATH=str(tools), CALLS=str(log))
+            if missing_dll:
+                env['TEST_MISSING_CUDA_DLL'] = missing_dll
             if backend == 'hip':
                 env['HIP_PATH'] = str(tools)
             result = subprocess.run([PWSH, '-NoProfile', '-Command', RUN], cwd=root, env=env,
                                     stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            if missing_dll:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(missing_dll, result.stdout + result.stderr)
+                self.assertFalse((root / 'bin/cuda/.llama_release').exists())
+                self.assertFalse(log.exists(), 'model download must not start after runtime failure')
+                return
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue((root / 'bin' / backend / 'llama-cli.exe').exists(), result.stdout)
             return log.read_text().splitlines()
+
+    def test_incomplete_cuda_runtime_stops_before_stamp_and_model_download(self):
+        self.run_setup('cuda', missing_dll='cublas64_13.dll')
 
     def test_fresh_install_downloads_one_format_per_backend(self):
         for backend, quant in (('cuda', 'PTQ1_0'), ('hip', 'PTQ1_0'),

@@ -117,6 +117,7 @@ if [ -d "$DEST" ] && ls "$DEST"/llama-* >/dev/null 2>&1; then
     [ -f "$DEST/.llama_release" ] && _installed="$(cat "$DEST/.llama_release" 2>/dev/null)"
     if [ "$_installed" = "$_stamp" ]; then
         info "Binaries already present in $DEST/ ($_stamp)."
+        [ "$DEST" != "bin/cuda" ] || bonsai_check_cuda_runtime "$DEMO_DIR/$DEST"
         exit 0
     fi
     warn "Binaries in $DEST/ are ${_installed:-an older/unknown release}; updating to $_stamp ..."
@@ -196,5 +197,6 @@ fi
 _stamp="$RELEASE_TAG${_cuda_tag:+ cuda-$_cuda_tag}"
 printf '%s\n' "$_stamp" > "$DEST/.llama_release"
 
+[ "$DEST" != "bin/cuda" ] || bonsai_check_cuda_runtime "$DEMO_DIR/$DEST"
 info "Binaries installed to $DEST/ ($RELEASE_TAG)"
 ls -lh "$DEST"/llama-* 2>/dev/null || true
