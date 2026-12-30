@@ -1,5 +1,6 @@
 import gzip
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -288,6 +289,69 @@ class WebFetchTests(unittest.TestCase):
 
                 self.assertIn("Entry number 19 of the feed", result)
                 self.assertNotIn("<item>", result)
+
+    def test_pre_block_keeps_line_breaks_and_indentation(self):
+        source = (
+            "<article><p>How to add\n   up numbers.</p>"
+            '<pre><code><span class="k">def</span> <span class="n">total</span>(items):\n'
+            "&nbsp; &nbsp; acc = 0\n"
+            "    for i in items:\n"
+            '<span class="w">        </span>acc += i\n'
+            '    return "&amp;lt;b&amp;gt;"\n'
+            "</code></pre><p>Then call\n   it.</p><p>"
+            + "Readable words. " * 20
+            + "</p></article>"
+        )
+
+        result = self._fetch_with_response(_Response(source))
+
+        self.assertIn(
+            "How to add up numbers.\n\n"
+            "def total(items):\n"
+            "    acc = 0\n"
+            "    for i in items:\n"
+            "        acc += i\n"
+            '    return "&lt;b&gt;"\n\n'
+            "Then call it.\n",
+            result,
+        )
+
+    def test_space_between_inline_elements_is_kept(self):
+        source = (
+            "<p>Avoid <code><span>from</span> <span>&lt;module&gt;</span> "
+            "<span>import</span> <span>*</span></code>\n  <b>in</b>\n  <i>modules</i>.</p>"
+            "<p>" + "Readable words. " * 20 + "</p>"
+        )
+
+        result = self._fetch_with_response(_Response(source))
+
+        self.assertIn("Avoid from <module> import * in modules.\n", result)
+
+    def test_plain_text_keeps_indentation_and_entities(self):
+        lines = [
+            "services:",
+            "  web:",
+            "    image: nginx",
+            "    labels:",
+            '      title: "a &lt; b"',
+            "# " + "More about the service. " * 12,
+        ]
+
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline):
+                result = self._fetch_with_response(
+                    _Response(newline.join(lines), "text/plain; charset=utf-8"),
+                    chat_id=repr(newline),
+                )
+
+                self.assertIn("Readable content:\n" + "\n".join(lines[:5]) + "\n", result)
+
+    def test_json_is_still_sent_without_indentation(self):
+        source = json.dumps({"items": [{"name": f"Item {i}"} for i in range(20)]}, indent=4)
+
+        result = self._fetch_with_response(_Response(source, "application/json"))
+
+        self.assertIn('{\n"items": [\n{\n"name": "Item 0"\n},\n', result)
 
 
 if __name__ == "__main__":
