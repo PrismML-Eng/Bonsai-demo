@@ -203,7 +203,7 @@ else
     if [ -n "$_model" ] && [ -n "$_bin" ]; then
         step "Starting llama-server on port $LLAMA_PORT ..."
         _bin_dir="$(cd "$(dirname "$_bin")" && pwd)"
-        _ngl=$(bonsai_llama_ngl)
+        _ngl=$(bonsai_llama_ngl "$(backend_from_bin "$_bin")")
         # 27B: --jinja enables native OpenAI-style tool calling; --mmproj
         # enables image input; reference-demo sampling. The 27B is a thinking
         # model and thinking stays on. Older sizes keep their tested flag set.
