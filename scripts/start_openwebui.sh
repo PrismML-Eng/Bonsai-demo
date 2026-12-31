@@ -258,14 +258,17 @@ if [ "$BONSAI_BACKEND" = "mlx" ]; then
         export HF_HOME="$DEMO_DIR/.hf_cache"
         mkdir -p "$HF_HOME/hub"
         # Bonsai 2 and ternary 27B: mlx-vlm gives the MLX backend image input (stock-mlx
-        # .venv-vlm from setup.sh). Binary 1-bit needs the fork -> text-only.
+        # .venv-vlm from setup.sh). Bonsai 2.5 also serves with mlx-vlm, but its MLX pack
+        # is text-only. Binary 1-bit needs the fork -> text-only.
         # Disable with BONSAI_MLX_VLM=0.
         _VLM_PY="$DEMO_DIR/.venv-vlm/bin/python"
         # The 27B is a thinking model and thinking stays on.
         if [ "$BONSAI_MODEL" = "27B" ] && { [ "$BONSAI_FAMILY" = "ternary" ] || bonsai2_gen; } \
             && [ "${BONSAI_MLX_VLM:-1}" != "0" ] && [ -x "$_VLM_PY" ] \
             && "$_VLM_PY" -c "import mlx_vlm" 2>/dev/null; then
-            _MLX_VISION=true
+            if [ "$BONSAI_FAMILY" != "bonsai25" ]; then
+                _MLX_VISION=true
+            fi
             "$_VLM_PY" -m mlx_vlm.server \
                 --model "$DEMO_DIR/$MLX_MODEL_DIR" \
                 --host 127.0.0.1 --port "$MLX_PORT" \

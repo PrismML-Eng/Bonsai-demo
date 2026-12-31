@@ -19,10 +19,11 @@ assert_mlx_downloaded
 MODEL="$MLX_MODEL_DIR"
 PROMPT=""
 
-# Only Bonsai 2.x has a vision tower and a thinking phase, and only its generator takes
-# top-k and min-p. The earlier families go to mlx_generate.py, which would abort in argparse on
-# these options, so refuse them here with a message that says why.
-_BONSAI2_ONLY=" --image --top-k --min-p --no-think --stats --presence-penalty --presence-context-size --repetition-penalty "
+# Only Bonsai 2 has an MLX vision tower (the Bonsai 2.5 MLX pack is text-only);
+# Bonsai 2.x shares the thinking phase and generator flags (top-k, min-p, etc.).
+# Earlier families go to mlx_generate.py, which would abort in argparse on these
+# options, so refuse them here with a message that says why.
+_BONSAI2_ONLY=" --top-k --min-p --no-think --stats --presence-penalty --presence-context-size --repetition-penalty "
 
 # Rebuild the passthrough flags as real positional parameters. Collecting them into a
 # string and expanding it unquoted would split paths on whitespace, so `--image "my cat.jpg"`
@@ -31,6 +32,15 @@ _BONSAI2_ONLY=" --image --top-k --min-p --no-think --stats --presence-penalty --
 # front every original argument has been seen and what follows is the collected set.
 set -- "$@" "--end-of-args--"
 while [ "$1" != "--end-of-args--" ]; do
+    if [ "$1" = "--image" ] && [ "$BONSAI_FAMILY" != "bonsai2" ]; then
+        if [ "$BONSAI_FAMILY" = "bonsai25" ]; then
+            err "--image is not supported for ${BONSAI_DISPLAY} on MLX (the Bonsai 2.5 MLX pack is text-only)."
+        else
+            err "--image is a Bonsai 2 option; ${BONSAI_DISPLAY} on MLX does not support it."
+        fi
+        echo "  Drop it, or use Bonsai 2:  BONSAI_FAMILY=bonsai2 $0 -p \"...\" --image ..." >&2
+        exit 1
+    fi
     if ! bonsai2_gen; then
         case "$_BONSAI2_ONLY" in
             *" $1 "*)
