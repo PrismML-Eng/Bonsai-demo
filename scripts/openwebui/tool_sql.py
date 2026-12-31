@@ -35,6 +35,56 @@ def _without_leading_comments(sql: str) -> str:
     return sql[pos:]
 
 
+def _has_multiple_statements(sql: str) -> bool:
+    """Return True if SQL has a semicolon outside strings/comments followed by another token."""
+    pos = 0
+    length = len(sql)
+    seen_semicolon = False
+    while pos < length:
+        ch = sql[pos]
+        if ch.isspace():
+            pos += 1
+            continue
+        if sql.startswith("--", pos):
+            newline = sql.find("\n", pos + 2)
+            if newline < 0:
+                break
+            pos = newline + 1
+            continue
+        if sql.startswith("/*", pos):
+            end = sql.find("*/", pos + 2)
+            if end < 0:
+                break
+            pos = end + 2
+            continue
+        if seen_semicolon:
+            return True
+        if ch == ";":
+            seen_semicolon = True
+            pos += 1
+            continue
+        if ch in ("'", '"', "`"):
+            quote = ch
+            pos += 1
+            while pos < length:
+                if sql[pos] == quote:
+                    if pos + 1 < length and sql[pos + 1] == quote:
+                        pos += 2
+                        continue
+                    pos += 1
+                    break
+                pos += 1
+            continue
+        if ch == "[":
+            end = sql.find("]", pos + 1)
+            if end < 0:
+                break
+            pos = end + 1
+            continue
+        pos += 1
+    return False
+
+
 class Tools:
     def query_database(self, sql: str) -> str:
         """
@@ -65,8 +115,8 @@ class Tools:
         # Enforce the documented contract: a single SELECT/WITH query. The
         # connection is already read-only (mode=ro + query_only); this just
         # trims surface (no PRAGMA/ATTACH/etc.) and gives a clear message.
-        stripped = _without_leading_comments(sql).strip().rstrip(";").strip()
-        if ";" in stripped:
+        stripped = _without_leading_comments(sql).strip()
+        if _has_multiple_statements(stripped):
             return "Only a single SQL statement is allowed."
         if not re.match(r"(?is)^(select|with)\b", stripped):
             return "Only read-only SELECT / WITH queries are allowed."
