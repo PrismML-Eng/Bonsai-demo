@@ -8,7 +8,9 @@ import re
 
 
 MAX_STDOUT_CHARS = 5000
+MAX_RESULT_CHARS = 5000
 MAX_WARNING_CHARS = 1000
+MAX_ERROR_CHARS = 1000
 
 _ANSI_RE = re.compile(r"\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
 _PROGRESS_RE = re.compile(r"^\[\*+[^\]]*\]\s+\d+\s+of\s+\d+\s+completed$", re.I)
@@ -82,6 +84,16 @@ def _extract_artifact_markdown(result: str) -> str:
     return "\n".join(_OUTPUT_IMAGE_RE.findall(result or ""))
 
 
+def _truncate_result(result: str) -> str:
+    """Cap the text in a result, but keep every image line for _attach_artifacts."""
+    text = _OUTPUT_IMAGE_RE.sub("", result).strip()
+    if len(text) <= MAX_RESULT_CHARS:
+        return result
+    text = _truncate(text, MAX_RESULT_CHARS)
+    images = _extract_artifact_markdown(result)
+    return f"{text}\n{images}" if images else text
+
+
 async def _attach_artifacts(response: dict, event_emitter) -> None:
     """Attach generated images using Native-compatible Open WebUI file events."""
     result = response.get("result", "")
@@ -123,17 +135,21 @@ async def _attach_artifacts(response: dict, event_emitter) -> None:
 def _normalize_execution(stdout: str, stderr: str, result: str) -> dict:
     """Distinguish clean success, useful partial output, and genuine failure."""
     stdout = _truncate((stdout or "").strip(), MAX_STDOUT_CHARS)
-    result = (result or "").strip()
+    result = _truncate_result((result or "").strip())
     cleaned_stderr = _clean_stderr(stderr)
     failed = _has_execution_error(cleaned_stderr)
 
     response = {}
     if failed and result:
         response["status"] = "partial_success"
-        response["error"] = _error_summary(cleaned_stderr)
+        response["error"] = _truncate(
+            _error_summary(cleaned_stderr), MAX_ERROR_CHARS
+        )
     elif failed:
         response["status"] = "error"
-        response["error"] = _error_summary(cleaned_stderr)
+        response["error"] = _truncate(
+            _error_summary(cleaned_stderr), MAX_ERROR_CHARS
+        )
     else:
         response["status"] = "success"
         if cleaned_stderr:
