@@ -99,6 +99,59 @@ class CodeInterpreterResultTests(unittest.TestCase):
                 self.assertEqual(response, {"status": "success", "result": table})
                 self.assertEqual(len(events[0]["data"]["files"]), 1)
 
+    def test_long_result_is_truncated_like_stdout(self):
+        limit = 5000
+        response = code_tool._normalize_execution("", "", "x" * (limit + 1))
+
+        self.assertEqual(
+            response["result"],
+            "x" * limit
+            + f"\n[truncated from {limit + 1} to {limit} characters]",
+        )
+        response = code_tool._normalize_execution("", "", "x" * limit)
+        self.assertEqual(response["result"], "x" * limit)
+
+    def test_truncating_a_long_result_keeps_every_image(self):
+        events = []
+
+        async def emitter(event):
+            events.append(event)
+
+        limit = 5000
+        text = "x" * (limit * 2)
+        first = "![Output Image](/api/v1/files/first/content)"
+        last = "![Output Image](/api/v1/files/last/content)"
+        response = code_tool._normalize_execution("", "", f"{first}\n{text}\n{last}")
+        self.assertIn(first, response["result"].splitlines())
+        self.assertIn(last, response["result"].splitlines())
+
+        asyncio.run(code_tool._attach_artifacts(response, emitter))
+
+        self.assertEqual(
+            [file["id"] for file in events[0]["data"]["files"]], ["first", "last"]
+        )
+        self.assertEqual(
+            response["result"],
+            "x" * limit
+            + f"\n[truncated from {limit * 2} to {limit} characters]",
+        )
+
+    def test_long_error_message_is_truncated(self):
+        # float(), among others, repeats the whole input in its message.
+        message = f"ValueError: could not convert string to float: '{'x' * 20000}'"
+        stderr = f"Traceback (most recent call last):\n{message}"
+        limit = 1000
+
+        for result in ("", "42"):
+            with self.subTest(result=result):
+                response = code_tool._normalize_execution("", stderr, result)
+
+                self.assertEqual(
+                    response["error"],
+                    message[:limit]
+                    + f"\n[truncated from {len(message)} to {limit} characters]",
+                )
+
     def test_generated_image_has_model_fallback_without_event_emitter(self):
         response = code_tool._normalize_execution(
             "done",
